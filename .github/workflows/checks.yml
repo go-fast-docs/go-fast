@@ -14,6 +14,35 @@ permissions:
   contents: read
 
 jobs:
+  # Whether the change touches anything but documents, as in ci.yml
+  # (.github/scripts/changed-code.sh): a change of documents alone does
+  # not run the tests of the Python and npm packages a second time on
+  # the same code. release-config always runs: the packages carry the
+  # READMEs, LICENSE and NOTICE, and it builds and checks them.
+  # staticcheck, govulncheck, api and changelog always run too. The
+  # weekly run is govulncheck alone.
+  changes:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.code.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: code
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # For a pull request: what it changes from where it left its base.
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            BASE=$(git merge-base "$BASE" "$HEAD" 2>/dev/null || echo "$BASE")
+          fi
+          code=$(.github/scripts/changed-code.sh "$BASE" "$HEAD")
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "changes code: $code"
+
   staticcheck:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
@@ -91,15 +120,15 @@ jobs:
   # The Python package, from the wheels just built, on each platform and
   # on the oldest and newest Python it supports.
   python:
-    if: github.event_name != 'schedule'
-    needs: release-config
+    if: github.event_name != 'schedule' && needs.changes.outputs.code == 'true'
+    needs: [changes, release-config]
     strategy:
       fail-fast: false
       matrix:
         # A pull request runs Linux and Windows; a push to main (a merge)
         # runs Linux only, to test the merged code without waiting again
-        # for a Windows runner. macOS runs in macos.yml, which checks-ok
-        # does not wait for.
+        # for a Windows runner. macOS runs in macos.yml, weekly and when
+        # started by hand: checks-ok does not wait for it.
         os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest", "ubuntu-24.04-arm"]') || fromJSON('["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest"]') }}
         python: ['3.10', '3.14']
     runs-on: ${{ matrix.os }}
@@ -127,15 +156,15 @@ jobs:
   # The npm package, from the packages just built, on each platform and
   # on the oldest and newest Node it supports.
   node:
-    if: github.event_name != 'schedule'
-    needs: release-config
+    if: github.event_name != 'schedule' && needs.changes.outputs.code == 'true'
+    needs: [changes, release-config]
     strategy:
       fail-fast: false
       matrix:
         # A pull request runs Linux and Windows; a push to main (a merge)
         # runs Linux only, to test the merged code without waiting again
-        # for a Windows runner. macOS runs in macos.yml, which checks-ok
-        # does not wait for.
+        # for a Windows runner. macOS runs in macos.yml, weekly and when
+        # started by hand: checks-ok does not wait for it.
         os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest", "ubuntu-24.04-arm"]') || fromJSON('["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest"]') }}
         node: ['22', 'current']
     runs-on: ${{ matrix.os }}
@@ -240,7 +269,7 @@ jobs:
   # change; this name does not.
   checks-ok:
     if: always()
-    needs: [staticcheck, release-config, python, node, govulncheck, api, changelog]
+    needs: [changes, staticcheck, release-config, python, node, govulncheck, api, changelog]
     runs-on: ubuntu-latest
     permissions:
       actions: read
