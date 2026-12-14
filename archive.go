@@ -6,8 +6,10 @@ import (
 	"bufio"
 	"compress/gzip"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"math"
 	"path"
@@ -18,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	gofastcore "github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/charset"
 	"github.com/go-fast-docs/go-fast-core/inflate"
 	"github.com/go-fast-docs/go-fast-core/ziprecover"
 )
@@ -62,7 +65,10 @@ const deflateRatio = 1032
 // Member is one file in an archive.
 type Member struct {
 	// Path is the member's name in the archive, slash-separated, with no
-	// leading slash, "." or ".." element, and no control character.
+	// leading slash, "." or ".." element, and no control character. A
+	// name the archive does not give in UTF-8 is read from the archive's
+	// own Unicode form of it when it has one (a zip's Info-ZIP Unicode
+	// Path field), and otherwise as code page 437: see Repaired.
 	Path string
 	// Size is the member's size, decompressed.
 	Size int64
@@ -72,6 +78,11 @@ type Member struct {
 	// longer needed: it gives back what WalkOptions.Hold accounted for
 	// them, and for an archive the member is in that was held for it.
 	Release func()
+	// Repaired, when not empty, says what was assumed to read the member:
+	// that its name is not UTF-8 and was read as code page 437. It is the
+	// message of the warning input.repaired that the member's document is
+	// to carry (the command and Extract add it).
+	Repaired string
 
 	held int64 // what Hold accounted for the bytes
 }
@@ -179,9 +190,10 @@ func (w *archiveWalker) walkZip(r io.ReaderAt, size int64, fn func(Member) error
 		if f.FileInfo().IsDir() || mode&^0o777 != 0 && !mode.IsRegular() {
 			continue
 		}
-		name, ok := memberPath(f.Name)
+		raw, assumed := memberName(f.Name, f.Extra)
+		name, ok := memberPath(raw)
 		if !ok {
-			skip(Skipped{Path: cleanName(f.Name), Reason: "its name is not a path inside the archive"})
+			skip(Skipped{Path: cleanName(raw), Reason: "its name is not a path inside the archive"})
 			continue
 		}
 		if f.Flags&1 != 0 {
@@ -238,6 +250,7 @@ func (w *archiveWalker) walkZip(r io.ReaderAt, size int64, fn func(Member) error
 				continue
 			}
 		}
+		m.Repaired = assumed
 		if err := fn(m); err != nil {
 			return err
 		}
@@ -316,9 +329,13 @@ func (w *archiveWalker) walkTar(src io.Reader, inPlace bool, fn func(Member) err
 			}
 			return fmt.Errorf("gofast: tar: %v: %w", err, ErrArchive)
 		}
+		// A tar has no Unicode form of a name beside it (a PAX record
+		// is UTF-8 already).
+		rawName, assumed := memberName(h.Name, nil)
 		if h.Typeflag == tar.TypeLink {
-			if name, ok := memberPath(h.Name); ok {
-				target, _ := memberPath(h.Linkname)
+			if name, ok := memberPath(rawName); ok {
+				linkName, _ := memberName(h.Linkname, nil)
+				target, _ := memberPath(linkName)
 				if seen[target] {
 					skip(Skipped{Path: name, Reason: fmt.Sprintf("a hard link to %s, which is read under that name", target), Note: true})
 				} else {
@@ -330,9 +347,9 @@ func (w *archiveWalker) walkTar(src io.Reader, inPlace bool, fn func(Member) err
 		if h.Typeflag != tar.TypeReg && h.Typeflag != tar.TypeGNUSparse {
 			continue
 		}
-		name, ok := memberPath(h.Name)
+		name, ok := memberPath(rawName)
 		if !ok {
-			skip(Skipped{Path: cleanName(h.Name), Reason: "its name is not a path inside the archive"})
+			skip(Skipped{Path: cleanName(rawName), Reason: "its name is not a path inside the archive"})
 			continue
 		}
 		if !w.counting {
@@ -373,6 +390,7 @@ func (w *archiveWalker) walkTar(src io.Reader, inPlace bool, fn func(Member) err
 				return fmt.Errorf("gofast: tar: %v: %w", rerr, ErrArchive)
 			}
 		}
+		m.Repaired = assumed
 		if err := fn(m); err != nil {
 			return err
 		}
@@ -558,6 +576,49 @@ func memberPath(name string) (string, bool) {
 		return "", false
 	}
 	return strings.Join(out, "/"), true
+}
+
+// nameAssumed is Member.Repaired for a name read as code page 437.
+const nameAssumed = "its name in the archive is not UTF-8 and its encoding is not stated; " +
+	"it was read as code page 437, which may not be the encoding it was written in"
+
+// unicodePathID is the Info-ZIP Unicode Path extra field of a zip
+// member: a version byte (1), the CRC-32 of the name in the header, and
+// the name in UTF-8.
+const unicodePathID = 0x7075
+
+// memberName is a member's name as text. A name that is valid UTF-8 is
+// itself, whether the archive flags it as UTF-8 or not (macOS writes
+// UTF-8 names without the flag). One that is not (a zip written in the
+// writer's OEM code page, a tar written in a Latin-1 locale) is the
+// name its Unicode Path field gives (extra: a zip member's extra
+// fields), when there is one and its checksum is that of the name; and
+// otherwise the name read as code page 437, which the zip format gives
+// for a name without the UTF-8 flag. That reading keeps every byte apart
+// (each has its own character), so no two names become one; but it is a
+// guess (the same bytes are other letters in code page 850 for some
+// capitals, and in Latin-1 throughout), and assumed is then the message
+// that says so, for Member.Repaired.
+func memberName(raw string, extra []byte) (name, assumed string) {
+	if utf8.ValidString(raw) {
+		return raw, ""
+	}
+	for len(extra) >= 4 {
+		id, n := binary.LittleEndian.Uint16(extra), int(binary.LittleEndian.Uint16(extra[2:]))
+		if n > len(extra)-4 {
+			break
+		}
+		field := extra[4 : 4+n]
+		extra = extra[4+n:]
+		if id != unicodePathID || len(field) < 6 || field[0] != 1 {
+			continue
+		}
+		if u := string(field[5:]); binary.LittleEndian.Uint32(field[1:]) == crc32.ChecksumIEEE([]byte(raw)) && utf8.ValidString(u) {
+			return u, ""
+		}
+	}
+	s, _ := charset.DecodeCodePage(437, []byte(raw))
+	return s, nameAssumed
 }
 
 // cleanName makes a name valid UTF-8 without control characters.

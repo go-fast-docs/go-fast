@@ -300,8 +300,11 @@ type task struct {
 	size    int64
 	done    func() // when the task is finished with r
 	err     error  // the task is this error, reported in its place
-	note    string // the task is this note, reported in its place: something skipped, which is not a failure
-	input   bool   // the note is of an input (a directory with nothing to read), said whole and under -quiet too
+	// repaired is what was assumed to read the member (gofast.Member's
+	// Repaired): the document says so with the warning input.repaired.
+	repaired string
+	note     string // the task is this note, reported in its place: something skipped, which is not a failure
+	input    bool   // the note is of an input (a directory with nothing to read), said whole and under -quiet too
 }
 
 // result is a task read.
@@ -481,7 +484,7 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 				}
 				refs.add()
 				ok := send(task{display: in.path + "/" + m.Path, name: name + "/" + m.Path, rel: in.rel + "/" + m.Path,
-					kind: mk, r: m.R, size: m.Size, done: func() {
+					kind: mk, r: m.R, size: m.Size, repaired: m.Repaired, done: func() {
 						if release != nil {
 							release()
 						}
@@ -584,6 +587,9 @@ func (c *config) extract(ctx context.Context, t task) (res result) {
 	o := c.opts
 	o.Name = t.name
 	res.doc, res.err = c.extractor.ExtractKind(ctx, t.kind, "", t.r, t.size, &o)
+	if res.doc != nil && t.repaired != "" {
+		res.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, t.repaired)
+	}
 	return res
 }
 

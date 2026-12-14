@@ -197,7 +197,11 @@ func (e *Extractor) archiveDocument(ctx context.Context, format string, r io.Rea
 		// The child takes from the budget what the walk has left, and the
 		// walk then has what the child left.
 		decode.Settle(w.left)
-		doc.Children = append(doc.Children, member(opts.ExtractChild(ctx, m.Path, "", m.R, m.Size), m.Path))
+		child := opts.ExtractChild(ctx, m.Path, "", m.R, m.Size)
+		if child != nil && m.Repaired != "" {
+			child.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, m.Repaired)
+		}
+		doc.Children = append(doc.Children, member(child, m.Path))
 		w.left = max(decode.Left(), 0)
 		return nil
 	}, func(s Skipped) {

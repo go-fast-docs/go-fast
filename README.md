@@ -152,6 +152,8 @@ Every other member is read, whatever its name: a member with no extension, or on
 
 A member's name is cleaned: no leading `/` or drive (a letter and a colon before a slash or backslash, `C:\`), and no `.` element or control character. A colon anywhere else is part of the name: `1:30 notes.txt` keeps it.
 
+**A member's name that is not UTF-8** (a zip written without the UTF-8 flag in the writer's OEM code page, as older Windows tools do; a tar written in a Latin-1 locale) is read from the archive's own Unicode form of it when it has one: a zip member's Info-ZIP Unicode Path field (`0x7075`), when its checksum is that of the name. Otherwise it is read as code page 437, the encoding the zip format gives a name without the flag, and the member's document says so with the warning `input.repaired` ("its name in the archive is not UTF-8 and its encoding is not stated; it was read as code page 437, which may not be the encoding it was written in"). The reading is an assumption, not a fact of the file: é è ê ë à â ä ç ù û ü ô ö î ï and É have the same bytes in code pages 437 and 850, so most French names are right; È, Ê, À, Ô and the other capitals differ between the two, and a name written in Latin-1 or windows-1252 is wrong throughout (`été` reads `ΘtΘ`). Each byte has its own character, so two names never become one, and the bytes can be had back from the name. A name that is valid UTF-8 is kept as it is, with or without the flag.
+
 **Bounds**, against archives built to exhaust memory or time:
 
 | Bound | Flag | Default |
