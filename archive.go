@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"bufio"
+	"compress/flate"
 	"compress/gzip"
 	"context"
 	"encoding/binary"
@@ -78,8 +79,10 @@ type Member struct {
 	// longer needed: it gives back what WalkOptions.Hold accounted for
 	// them, and for an archive the member is in that was held for it.
 	Release func()
-	// Repaired, when not empty, says what was assumed to read the member:
-	// that its name is not UTF-8 and was read as code page 437. It is the
+	// Repaired, when not empty, says what was assumed or lost in reading
+	// the member: that its name is not UTF-8 and was read as code page
+	// 437, or that the gzip file it is the one file of is damaged and
+	// these are the bytes decompressed before the damage. It is the
 	// message of the warning input.repaired that the member's document is
 	// to carry (the command and Extract add it).
 	Repaired string
@@ -440,17 +443,59 @@ func (w *archiveWalker) walkGzip(r io.ReaderAt, size int64, name string, fn func
 	}
 	// The stream says nothing of its size: what is read of it is held.
 	m, err := w.readStream(inner, br, size)
-	if w.stops(err) {
-		return err
-	}
-	if err != nil {
-		if errors.Is(err, errMember) {
-			skip(Skipped{Path: inner, Reason: err.Error(), Limit: true, Err: gofastcore.ErrLimitExceeded})
-			return nil
+	switch {
+	case err == nil:
+		return fn(m)
+	case w.stops(err) || errors.Is(err, errMember) || m.Size == 0:
+		if m.Release != nil {
+			m.Release()
 		}
+	}
+	switch {
+	case w.stops(err):
+		return err
+	case errors.Is(err, errMember):
+		skip(Skipped{Path: inner, Reason: err.Error(), Limit: true, Err: gofastcore.ErrLimitExceeded})
+		return nil
+	case m.Size == 0:
 		return fmt.Errorf("gofast: gzip: %v: %w", err, ErrArchive)
 	}
-	return fn(m)
+	// A gzip file cut short, with a checksum that does not match, or
+	// with bytes after its end that are no gzip data: what was
+	// decompressed before the damage is the member, which says so, and
+	// the file is then reported damaged, as a zip cut short is after the
+	// members found in it.
+	damage := gzipDamage(err)
+	m.Repaired = fmt.Sprintf("the gzip file it is in is damaged (%s): this is what was decompressed before the damage, %d bytes", damage, m.Size)
+	if err := fn(m); err != nil {
+		return err
+	}
+	return partialError{fmt.Errorf("gofast: gzip: %s (%v); the %d bytes decompressed before the damage were read, as %s: %w",
+		damage, err, m.Size, inner, ErrArchive)}
+}
+
+// partialError is the error of an archive that is damaged and whose one
+// member was given as far as it could be read: the error says so itself.
+type partialError struct{ error }
+
+func (e partialError) Unwrap() error { return e.error }
+
+// gzipDamage says in plain words what an error of decompressing a gzip
+// file is (go-fast-core's inflate, or compress/gzip for a file too large
+// to hold).
+func gzipDamage(err error) string {
+	var corrupt flate.CorruptInputError
+	switch {
+	case errors.Is(err, inflate.ErrShort), errors.Is(err, io.ErrUnexpectedEOF):
+		return "the file is cut short"
+	case errors.Is(err, inflate.ErrChecksum), errors.Is(err, gzip.ErrChecksum):
+		return "its checksum or its length is not that of what was decompressed"
+	case errors.Is(err, inflate.ErrHeader), errors.Is(err, gzip.ErrHeader):
+		return "bytes that are no gzip data follow its end"
+	case errors.Is(err, inflate.ErrCorrupt), errors.As(err, &corrupt):
+		return "its compressed data is damaged"
+	}
+	return "it cannot be decompressed further"
 }
 
 // innerName is the name of the file a gzip file holds: the name its
@@ -482,7 +527,9 @@ const streamStart = 64 << 20
 
 // readStream reads into memory a member whose size the archive does not
 // give (the one file of a gzip file): at most w.maxMember bytes. src
-// takes what it reads from the walk's decompression bound itself. The
+// takes what it reads from the walk's decompression bound itself. When
+// src fails, what was read before is returned with its error, for the
+// caller to use or release. The
 // buffer starts at the size of the compressed file (hint; no more than
 // streamStart) and doubles as it fills, and what is held in memory for
 // it (WalkOptions.Hold) is the buffer, taken as it grows: never what
@@ -544,8 +591,13 @@ func (w *archiveWalker) readStream(name string, src io.Reader, hint int64) (Memb
 			break
 		}
 		if err != nil {
-			release()
-			return Member{}, err
+			// What was read before the error is the caller's to give or
+			// to release.
+			if int64(len(buf)) > limit {
+				release()
+				return Member{}, fmt.Errorf("%w (%d bytes)", errMember, limit)
+			}
+			return Member{Path: name, Size: int64(len(buf)), R: bytesReaderAt(buf), Release: release, held: held}, err
 		}
 	}
 	if int64(len(buf)) > limit {
@@ -781,7 +833,9 @@ func (r *nest) wrap(release func()) func() {
 // walk. fn owns each Member: it calls Release, when set, once it no longer
 // needs the bytes, and may do so after Walk returns. An error from fn
 // stops the walk and is returned; an archive that cannot be read gives an
-// error wrapping ErrArchive, after the members before the damage, and one
+// error wrapping ErrArchive, after the members before the damage (of a
+// gzip file that holds one file: after what was decompressed of that file
+// before the damage, as a member whose Repaired says so), and one
 // stopped by MaxArchiveBytes an error wrapping ErrLimit. Both wrap the
 // error of go-fast-core that names their kind (gofastcore.ErrMalformed,
 // gofastcore.ErrLimitExceeded), as Skipped.Err does for a member.

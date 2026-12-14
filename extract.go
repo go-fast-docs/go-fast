@@ -232,6 +232,9 @@ func (e *Extractor) archiveDocument(ctx context.Context, format string, r io.Rea
 			gofastcore.DecodeLimitMessage("the rest of the archive was not read"))
 	case errors.Is(err, ErrArchive) && len(doc.Children) == 0:
 		return nil, fmt.Errorf("%v: %w", err, gofastcore.ErrMalformed)
+	case errors.As(err, new(partialError)):
+		// The error says what was read: the start of the one member.
+		doc.Warn(gofastcore.SeverityError, gofastcore.WarnInputRepaired, err.Error())
 	case errors.Is(err, ErrArchive):
 		doc.Warn(gofastcore.SeverityError, gofastcore.WarnInputRepaired, err.Error()+"; the members before the damage were read")
 	case err != nil:
