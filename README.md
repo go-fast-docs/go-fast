@@ -189,7 +189,7 @@ gofast [flags] file-or-directory...
 | `-j N` | files read at once (default: the number of CPUs). With more than one, a library that would also read one file's pages in parallel reads them one at a time |
 | `-images none\|meta\|data` | images: none, a block for each (default), or with their bytes |
 | `-spans` | inline styling, links, and declared display of ranges of text |
-| `-cells` | the cells of spreadsheets with their types and formulas |
+| `-cells` | what the cells of a spreadsheet hold besides what they show: formulas, types and stored values |
 | `-password` | for encrypted files |
 | `-password-env NAME` | the password, from the environment variable `NAME`: a command line can be read by every user of the machine, the environment only by its own |
 | `-key FILE` | a private key (RSA; PEM or DER, PKCS #1 or #8) for a file encrypted for a certificate (an Office file, a PDF with the public-key security handler) and for encrypted files embedded in it; may be given more than once (`Options.Keys`, read by go-fast-core's `AddKeyFlag`, as the go-fast-ooxml and go-fast-pdf commands read it) |

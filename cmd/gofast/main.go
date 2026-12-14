@@ -93,7 +93,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		jobs        = flags.Int("j", runtime.NumCPU(), "files read at once")
 		images      = flags.String("images", "meta", "images: none, meta (a block for each, with its size and ID) or data (and their bytes)")
 		spans       = flags.Bool("spans", false, "record inline styling, links and declared display of ranges of text")
-		cells       = flags.Bool("cells", false, "record the cells of spreadsheets with their types and formulas")
+		cells       = flags.Bool("cells", false, "report what the cells of a spreadsheet hold besides what they show: formulas, types and stored values")
 		password    = flags.String("password", "", "password passed to the extractor of encrypted files")
 		passwordEnv = flags.String("password-env", "", "the name of an environment variable that holds the password, which keeps it off the command line, where other users of the machine can see it")
 		charset     = flags.String("charset", "", "the character set (shift_jis, gbk, windows-1250, ...) of text that declares none and whose set is not recognised from its bytes: such text files are refused without it, and text in messages has U+FFFD")
