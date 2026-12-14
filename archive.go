@@ -438,8 +438,8 @@ func (w *archiveWalker) walkGzip(r io.ReaderAt, size int64, name string, fn func
 	if w.counting {
 		return fn(Member{Path: inner})
 	}
-	// The stream says nothing of its size; deflate bounds it.
-	m, err := w.read(inner, br, -1, size*deflateRatio+1024, false)
+	// The stream says nothing of its size: what is read of it is held.
+	m, err := w.readStream(inner, br, size)
 	if w.stops(err) {
 		return err
 	}
@@ -477,10 +477,92 @@ func innerName(outer, header string) string {
 // errMember is a member larger than the bound on one member.
 var errMember = errors.New("larger than the bound on a member decompressed")
 
+// streamStart bounds the buffer a member of unknown size starts with.
+const streamStart = 64 << 20
+
+// readStream reads into memory a member whose size the archive does not
+// give (the one file of a gzip file): at most w.maxMember bytes. src
+// takes what it reads from the walk's decompression bound itself. The
+// buffer starts at the size of the compressed file (hint; no more than
+// streamStart) and doubles as it fills, and what is held in memory for
+// it (WalkOptions.Hold) is the buffer, taken as it grows: never what
+// deflate could at most make of the compressed bytes, 1,032 times
+// their number, which for a file of 1 MiB is all a walk may hold.
+func (w *archiveWalker) readStream(name string, src io.Reader, hint int64) (Member, error) {
+	limit := min(w.maxMember, math.MaxInt64-1)
+	var held int64
+	var releases []func()
+	release := func() {
+		for _, r := range releases {
+			r()
+		}
+	}
+	// hold accounts for a buffer of n bytes in all; what the member holds
+	// already is its own, which it cannot give back while it waits.
+	hold := func(n int64) error {
+		if w.hold != nil {
+			r, err := w.hold(n-held, w.own+held)
+			if err != nil {
+				return fmt.Errorf("%w: %w", errHold, err)
+			}
+			releases = append(releases, r)
+		}
+		held = n
+		return nil
+	}
+	size := min(max(hint, 512), streamStart, limit+1)
+	if err := hold(size); err != nil {
+		return Member{}, err
+	}
+	buf := make([]byte, 0, size)
+	for {
+		if len(buf) == cap(buf) {
+			if int64(len(buf)) > limit {
+				release()
+				return Member{}, fmt.Errorf("%w (%d bytes)", errMember, limit)
+			}
+			if err := w.ctx.Err(); err != nil {
+				release()
+				return Member{}, err
+			}
+			// One byte past the bound is read, to know that it is passed.
+			size = limit + 1
+			if int64(cap(buf)) <= size/2 {
+				size = 2 * int64(cap(buf))
+			}
+			if err := hold(size); err != nil {
+				release()
+				return Member{}, err
+			}
+			grown := make([]byte, len(buf), size)
+			copy(grown, buf)
+			buf = grown
+		}
+		n, err := src.Read(buf[len(buf):cap(buf)])
+		buf = buf[:len(buf)+n]
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			release()
+			return Member{}, err
+		}
+	}
+	if int64(len(buf)) > limit {
+		release()
+		return Member{}, fmt.Errorf("%w (%d bytes)", errMember, limit)
+	}
+	if err := w.ctx.Err(); err != nil {
+		release()
+		return Member{}, err
+	}
+	return Member{Path: name, Size: int64(len(buf)), R: bytesReaderAt(buf), Release: release, held: held}, nil
+}
+
 // read reads a member into memory: at most w.maxMember bytes, taken from
 // the walk's decompression bound when budget is set (otherwise src
-// already takes them, as the stream of a gzip file does). declared is
-// the size the archive gives it, -1 if none; most is the most it can
+// already takes them, as the stream of a tar file in a gzip file does).
+// declared is the size the archive gives it; most is the most it can
 // plausibly be, which is what is held in memory for it and set aside.
 func (w *archiveWalker) read(name string, src io.Reader, declared, most int64, budget bool) (Member, error) {
 	limit := min(w.maxMember, math.MaxInt64-1)
