@@ -33,8 +33,16 @@ const (
 	DefaultMaxArchiveBytes = 64 << 30
 	// DefaultMaxArchiveMembers bounds the members of an archive read as
 	// one document with the members as its children (an archive embedded
-	// in a document, or Extract). The command reads each member of an
-	// archive it is given as a document of its own, with no such bound.
+	// in a document, or Extract), read or left out. The command reads
+	// each member of an archive it is given as a document of its own,
+	// with no such bound.
+	//
+	// It is 10,000 where go-fast-odf, go-fast-rtf, go-fast-msbin and
+	// go-fast-pdf list at most 4,096 children: theirs are objects embedded
+	// in one document, and an archive's members are documents in their
+	// own right, which an ordinary archive holds by the thousand. It is
+	// go-fast-xml's bound on the documents one file hands over
+	// (gofastxml.MaxChildren).
 	DefaultMaxArchiveMembers = 10000
 )
 
@@ -304,7 +312,10 @@ func (w *archiveWalker) walkTar(src io.Reader, inPlace bool, fn func(Member) err
 			skip(Skipped{Path: cleanName(h.Name), Reason: "its name is not a path inside the archive"})
 			continue
 		}
-		seen[name] = true
+		if !w.counting {
+			// Past the bound on members nothing more is kept of them.
+			seen[name] = true
+		}
 		if sparse(h) {
 			skip(Skipped{Path: name, Reason: "a sparse file, which is not read"})
 			continue

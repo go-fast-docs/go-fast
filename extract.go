@@ -29,9 +29,12 @@ type Extractor struct {
 	// the archives inside it. Zero means DefaultMaxArchiveBytes;
 	// negative, no bound.
 	MaxArchiveBytes int64
-	// MaxArchiveMembers bounds the members read of an archive that is
-	// read as one document (Extract, or an archive embedded in a
-	// document). Zero means DefaultMaxArchiveMembers; negative, no bound.
+	// MaxArchiveMembers bounds the members of an archive that is read as
+	// one document (Extract, or an archive embedded in a document): those
+	// read and those left out (encrypted, a name that is not a path inside
+	// the archive, damaged), each of which is a child. The members past it
+	// are counted, in a warning limit.exceeded on the document. Zero means
+	// DefaultMaxArchiveMembers; negative, no bound.
 	MaxArchiveMembers int
 	// Charset is the character set, as a MIME charset label ("shift_jis",
 	// "windows-1251"), of text that declares none and whose set the
@@ -165,7 +168,9 @@ func (e *Extractor) Child(ctx context.Context, name, mimeType string, r io.Reade
 // archiveDocument reads an archive as one document: one empty body part
 // (with part.no_text, at info), and a child for each member, read through opts.ExtractChild (so core's depth limit
 // bounds nested archives). Members left out are listed as children with
-// a warning saying why, or counted in a warning on the document.
+// a warning saying why. No more than MaxArchiveMembers children are
+// listed, read or left out; the members past it are counted in a
+// warning on the document.
 func (e *Extractor) archiveDocument(ctx context.Context, format string, r io.ReaderAt, size int64, opts *gofastcore.Options) (*gofastcore.Document, error) {
 	if opts == nil {
 		opts = &gofastcore.Options{}
@@ -196,6 +201,14 @@ func (e *Extractor) archiveDocument(ctx context.Context, format string, r io.Rea
 		w.left = max(decode.Left(), 0)
 		return nil
 	}, func(s Skipped) {
+		// A member left out is a child too, and counts as one: past the
+		// bound it is only counted, as a member that would be read is.
+		if members == maxMembers {
+			over++
+			return
+		}
+		members++
+		w.counting = members == maxMembers
 		child := gofastcore.New("")
 		child.Source = gofastcore.Source{Name: s.Path}
 		sev, code := gofastcore.SeverityWarning, gofastcore.WarnChildNotExtracted
