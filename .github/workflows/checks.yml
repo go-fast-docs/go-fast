@@ -117,19 +117,20 @@ jobs:
           name: npm
           path: npm-packages/
 
-  # The Python package, from the wheels just built, on each platform and
-  # on the oldest and newest Python it supports.
+  # The Python package, from the wheels just built, on Linux and on the
+  # oldest and newest Python it supports.
   python:
     if: github.event_name != 'schedule' && needs.changes.outputs.code == 'true'
     needs: [changes, release-config]
     strategy:
       fail-fast: false
       matrix:
-        # A pull request runs Linux and Windows; a push to main (a merge)
-        # runs Linux only, to test the merged code without waiting again
-        # for a Windows runner. macOS runs in macos.yml, weekly and when
+        # Linux only, on both processors, to use fewer runner minutes.
+        # The package for Windows is built above and is not installed
+        # and run here; the gofast command it carries is tested on
+        # Windows by ci.yml. macOS runs in macos.yml, weekly and when
         # started by hand: checks-ok does not wait for it.
-        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest", "ubuntu-24.04-arm"]') || fromJSON('["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest"]') }}
+        os: [ubuntu-latest, ubuntu-24.04-arm]
         python: ['3.10', '3.14']
     runs-on: ${{ matrix.os }}
     steps:
@@ -153,19 +154,20 @@ jobs:
           gofast -version
         shell: bash
 
-  # The npm package, from the packages just built, on each platform and
-  # on the oldest and newest Node it supports.
+  # The npm package, from the packages just built, on Linux and on the
+  # oldest and newest Node it supports.
   node:
     if: github.event_name != 'schedule' && needs.changes.outputs.code == 'true'
     needs: [changes, release-config]
     strategy:
       fail-fast: false
       matrix:
-        # A pull request runs Linux and Windows; a push to main (a merge)
-        # runs Linux only, to test the merged code without waiting again
-        # for a Windows runner. macOS runs in macos.yml, weekly and when
+        # Linux only, on both processors, to use fewer runner minutes.
+        # The package for Windows is built above and is not installed
+        # and run here; the gofast command it carries is tested on
+        # Windows by ci.yml. macOS runs in macos.yml, weekly and when
         # started by hand: checks-ok does not wait for it.
-        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest", "ubuntu-24.04-arm"]') || fromJSON('["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest"]') }}
+        os: [ubuntu-latest, ubuntu-24.04-arm]
         node: ['22', 'current']
     runs-on: ${{ matrix.os }}
     steps:

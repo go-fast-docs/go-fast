@@ -84,8 +84,7 @@ jobs:
           path: npm-packages/
 
   # The Python package, from the wheels just built, on the newest Python
-  # it supports (checks.yml runs the oldest and newest on Linux and
-  # Windows).
+  # it supports (checks.yml runs the oldest and newest on Linux).
   python:
     name: python (macos-latest, 3.14)
     needs: packages
@@ -112,7 +111,7 @@ jobs:
         shell: bash
 
   # The npm package, from the packages just built, on the newest Node
-  # (checks.yml runs the oldest and newest on Linux and Windows).
+  # (checks.yml runs the oldest and newest on Linux).
   node:
     name: node (macos-latest, current)
     needs: packages
