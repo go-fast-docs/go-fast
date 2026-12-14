@@ -14,7 +14,7 @@ export interface Options {
   signal?: AbortSignal;
   /** Inline styling, links and declared display of ranges of text. */
   spans?: boolean;
-  /** The cells of spreadsheets with their types and formulas. */
+  /** What the cells of a spreadsheet hold besides what they show: formulas, types and stored values. */
   cells?: boolean;
   /** Images: none, a block for each (default), or with their bytes. */
   images?: 'none' | 'meta' | 'data';
