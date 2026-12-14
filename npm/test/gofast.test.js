@@ -114,6 +114,20 @@ test('a member no library reads is skipped', async () => {
   assert.ok(!('error' in results[1]) && !('document' in results[1]));
 });
 
+test('a directory with nothing to read is skipped', async () => {
+  const d = path.join(tmp(), 'empty');
+  fs.mkdirSync(d);
+  const results = [];
+  for await (const r of gofast.extractMany([d])) results.push(r);
+  assert.deepEqual(results, [{ path: d, ok: false, skipped: `no file of a known format in ${d}` }]);
+  await assert.rejects(gofast.extract(d), (e) => {
+    assert.ok(e instanceof gofast.ExtractError);
+    assert.equal(e.kind, 'skipped');
+    assert.equal(e.detail, `no file of a known format in ${d}`);
+    return true;
+  });
+});
+
 test('extractMany stops early', async () => {
   const d = tmp();
   for (let i = 0; i < 50; i++) fs.writeFileSync(path.join(d, `${String(i).padStart(2, '0')}.txt`), `File ${i}.\n`);

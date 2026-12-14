@@ -112,6 +112,17 @@ def test_skipped_member(tmp_path: Path) -> None:
     assert skipped.skipped == "binary data, which no library reads"
 
 
+def test_directory_with_nothing_to_read(tmp_path: Path) -> None:
+    d = tmp_path / "empty"
+    d.mkdir()
+    results = list(gofast.extract_many([d]))
+    assert len(results) == 1 and not results[0].ok and results[0].error is None
+    assert results[0].path == str(d) and results[0].skipped == f"no file of a known format in {d}"
+    with pytest.raises(gofast.ExtractError) as e:
+        gofast.extract(d)
+    assert e.value.kind == "skipped" and e.value.message == f"no file of a known format in {d}"
+
+
 def test_extract_many_stops_early(tmp_path: Path) -> None:
     for i in range(50):
         (tmp_path / f"{i:02}.txt").write_text(f"File {i}.\n")

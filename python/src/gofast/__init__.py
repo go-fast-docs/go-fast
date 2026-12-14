@@ -132,7 +132,8 @@ class Result:
     that could not be read. ``skipped`` (a reason) is set for what gave
     no document and is not a failure: a member of an archive that no
     library reads (a picture, other binary data), a tar hard link to a
-    member read under its own name. ``ok`` is true only for a document.
+    member read under its own name, a directory with no file of a known
+    format. ``ok`` is true only for a document.
     """
 
     path: str

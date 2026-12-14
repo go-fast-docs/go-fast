@@ -9,7 +9,9 @@
 //	gofast [flags] file-or-directory...
 //
 // A directory stands for the files in it and below it whose extension is
-// one of those formats or an archive's (.zip, .tar, .tgz, .gz). A file
+// one of those formats or an archive's (.zip, .tar, .tgz, .gz); symbolic
+// links in it are not followed. One with no such file is said so, and is
+// not a failure. A file
 // named on the command line is read whatever its name: its format is
 // decided by its extension when that is one of those formats (an Office
 // 97-2003 extension by the bytes), and otherwise by its bytes. "-" is
@@ -107,8 +109,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		maxArchive  = flags.Int64("max-archive-bytes", 0, "bytes decompressed from one archive and the archives in it (0: the default, 64 GiB; -1: no limit)")
 		maxMemory   = flags.Int64("max-memory-bytes", 0, "bytes of decompressed archive members held at once by all the workers together (0: the default, 4 GiB); one member larger than it is still read, alone")
 		xmlAttrs    = flags.Bool("xml-attributes", true, "in XML read generically (no profile fits), make each attribute a note; -xml-attributes=false leaves them out, for data-style XML")
-		envelope    = flags.Bool("envelope", false, "for programs: write a JSON line for each document and each failure, in order, naming the path given: {\"path\":...,\"document\":{...}} (with -format markdown or text, \"markdown\" or \"text\" and a string), {\"path\":...,\"error\":{\"kind\":...,\"message\":...}}, or {\"path\":...,\"skipped\":...} for what gave no document and is not a failure (an archive member no library reads, a tar hard link to a member read under its own name); messages still go to standard error")
-		quiet       = flags.Bool("quiet", false, "say nothing about files that were read or skipped; failures are still reported")
+		envelope    = flags.Bool("envelope", false, "for programs: write a JSON line for each document and each failure, in order, naming the path given: {\"path\":...,\"document\":{...}} (with -format markdown or text, \"markdown\" or \"text\" and a string), {\"path\":...,\"error\":{\"kind\":...,\"message\":...}}, or {\"path\":...,\"skipped\":...} for what gave no document and is not a failure (an archive member no library reads, a tar hard link to a member read under its own name, a directory with no file of a known format); messages still go to standard error")
+		quiet       = flags.Bool("quiet", false, "say nothing about files that were read or skipped; failures are still reported, and a directory with no file of a known format is still named")
 		showVersion = flags.Bool("version", false, "print the version and exit")
 	)
 	var xmlProfiles fileList
@@ -215,6 +217,7 @@ type input struct {
 	rel  string // its path under -dir: slash-separated
 	std  bool   // standard input
 	err  error  // with -envelope, what kept the path from being read
+	note string // a directory that stands for no file: what is said of it
 }
 
 // collect makes the list of inputs.
@@ -246,8 +249,10 @@ func collect(args []string, stderr io.Writer, envelope bool) ([]input, int) {
 			continue
 		}
 		var found []input
+		unread := false // something in it could not be listed
 		err = filepath.WalkDir(arg, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
+				unread = true
 				if envelope {
 					found = append(found, input{path: p, err: err})
 					return nil
@@ -257,6 +262,9 @@ func collect(args []string, stderr io.Writer, envelope bool) ([]input, int) {
 				return nil
 			}
 			// Office keeps a lock file named "~$..." beside an open file.
+			// Only regular files: a symbolic link is not followed, to a
+			// file or to a directory, so that a directory never stands
+			// for a file outside it, or for one file twice.
 			if d.Type().IsRegular() && gofast.KnownExtension(d.Name()) && !strings.HasPrefix(d.Name(), "~$") {
 				rel, err := filepath.Rel(arg, p)
 				if err != nil {
@@ -267,7 +275,13 @@ func collect(args []string, stderr io.Writer, envelope bool) ([]input, int) {
 			return nil
 		})
 		if err != nil {
+			unread = true
 			failed(arg, err)
+		}
+		if len(found) == 0 && !unread {
+			// Nothing to read is said, in the directory's turn; it is not a
+			// failure of reading.
+			found = append(found, input{path: arg, note: "no file of a known format in " + arg})
 		}
 		sort.Slice(found, func(i, j int) bool { return found[i].path < found[j].path })
 		inputs = append(inputs, found...)
@@ -287,6 +301,7 @@ type task struct {
 	done    func() // when the task is finished with r
 	err     error  // the task is this error, reported in its place
 	note    string // the task is this note, reported in its place: something skipped, which is not a failure
+	input   bool   // the note is of an input (a directory with nothing to read), said whole and under -quiet too
 }
 
 // result is a task read.
@@ -304,7 +319,7 @@ func (c *config) process(ctx context.Context, inputs []input, stdin io.Reader, s
 	start := time.Now()
 
 	// One input that is not an archive: its JSON is indented.
-	single := len(inputs) == 1 && !inputs[0].std && c.dir == ""
+	single := len(inputs) == 1 && !inputs[0].std && inputs[0].note == "" && c.dir == ""
 	if single {
 		if k, ok := kindOfFile(inputs[0].path); !ok || k.IsArchive() {
 			single = false
@@ -417,6 +432,12 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 		}
 		if in.err != nil {
 			if !send(task{display: in.path, err: in.err}) {
+				return
+			}
+			continue
+		}
+		if in.note != "" {
+			if !send(task{display: in.path, note: in.note, input: true}) {
 				return
 			}
 			continue
@@ -676,7 +697,12 @@ func (w *writer) write(r result) {
 	}
 	if r.note != "" {
 		w.skipped++
-		if !w.c.quiet {
+		switch {
+		case r.input:
+			// Said even under -quiet: without it a run given only such
+			// a directory would end with no word and no document.
+			fmt.Fprintf(w.stderr, "gofast: %s\n", r.note)
+		case !w.c.quiet:
 			fmt.Fprintf(w.stderr, "%s: %s\n", r.display, r.note)
 		}
 		if w.c.envelope && w.err == nil {

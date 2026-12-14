@@ -51,7 +51,8 @@ export interface ManyOptions extends Omit<Options, 'timeout'> {
  * member of an archive, that could not be read; or `skipped`, the reason
  * something gave no document without being a failure (a member of an
  * archive that no library reads, such as a picture; a tar hard link to a
- * member read under its own name).
+ * member read under its own name; a directory with no file of a known
+ * format).
  */
 export type Result =
   | { path: string; ok: true; document: Document | string }
