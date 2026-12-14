@@ -98,6 +98,20 @@ def test_extract_many(tmp_path: Path) -> None:
     assert list(gofast.extract_many([])) == []
 
 
+def test_skipped_member(tmp_path: Path) -> None:
+    # A picture in an archive is skipped: no document, and no failure.
+    z = tmp_path / "site.zip"
+    with zipfile.ZipFile(z, "w") as f:
+        f.writestr("index.html", "<p>Home</p>")
+        f.writestr("logo.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01")
+    results = list(gofast.extract_many([z]))
+    assert [r.path for r in results] == [str(z) + "/index.html", str(z) + "/logo.png"]
+    assert results[0].ok and results[0].skipped is None
+    skipped = results[1]
+    assert not skipped.ok and skipped.error is None and skipped.document is None
+    assert skipped.skipped == "binary data, which no library reads"
+
+
 def test_extract_many_stops_early(tmp_path: Path) -> None:
     for i in range(50):
         (tmp_path / f"{i:02}.txt").write_text(f"File {i}.\n")

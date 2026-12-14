@@ -142,7 +142,13 @@ A file read from an archive gives the same document as the file read on its own,
 - a member past one of the bounds below;
 - an archive nested past `-max-depth`.
 
-A tar hard link to a member before it is another name for that member, read under its own name: it is noted on standard error, not counted as a failure. A hard link to a file not in the archive is a member not read. Directories, symbolic links and devices are skipped silently.
+**Members that are skipped** are noted on standard error (not under `-quiet`) and counted as skipped in the summary line; they are not failures, and do not change the exit status:
+- a member no library reads: binary data, such as a picture, audio or an executable (what `Detect` gives no library for). A zip of a site or a project holds pictures; nothing that could be read is lost with them;
+- a tar hard link to a member before it, which is another name for that member, read under its own name.
+
+A hard link to a file not in the archive is a member not read. Directories, symbolic links and devices are skipped silently.
+
+Every other member is read, whatever its name: a member with no extension, or one no library names, is decided by its bytes, as a file named on the command line is. A directory differs: it stands only for the files of a known extension (below).
 
 A member's name is cleaned: no leading `/` or drive (a letter and a colon before a slash or backslash, `C:\`), and no `.` element or control character. A colon anywhere else is part of the name: `1:30 notes.txt` keeps it.
 
@@ -179,7 +185,7 @@ gofast [flags] file-or-directory...
 - Otherwise each document is one line (JSON Lines), **in the order of the inputs and of the members of each archive**, whatever order the workers finish in.
 - `-dir DIR` writes each document to a file of its own instead, in a tree that mirrors the inputs: `DIR/sub/a.pdf.json`, or `DIR/data.zip/reports/q3.pdf.json` for an archive member. Nothing is written outside `DIR`, whatever a member's name says. Names are made ones every system can create: characters Windows forbids become `_`, a trailing dot or space is replaced, and a device name such as `CON` or `NUL` gets a leading `_`. Where the file system ignores case (Windows, macOS), a document whose file would differ from another's only in case is written with `~2` (`~3`, ...) before its extension, and noted on standard error.
 - Interrupting the run (Ctrl-C) stops it; a second interrupt ends it at once.
-- Only documents go to standard output. Errors, and a note for each document with an error-level warning, go to standard error, with a summary line at the end. The exit status is 1 if any input or member could not be read, and 2 for a usage error.
+- Only documents go to standard output. Errors, and a note for each document with an error-level warning, go to standard error, with a summary line at the end: `gofast: 3 documents, 0 not read, in 0.1s`, or `3 documents, 0 not read, 1 skipped` when something was skipped. The exit status is 1 if any input or member could not be read, and 2 for a usage error. What is skipped (above) is not a failure.
 
 | Flag | |
 |---|---|
@@ -198,8 +204,8 @@ gofast [flags] file-or-directory...
 | `-xml-attributes=false` | in XML no profile fits, leave out the note go-fast-xml makes of each attribute, for data-style XML (`Extractor.XMLAttributes`) |
 | `-max-input-bytes`, `-max-decoded-bytes`, `-max-text-bytes`, `-max-depth` | core's limits (`gofastcore.Limits`), for every document; `-max-input-bytes` also bounds standard input and pipes |
 | `-max-member-bytes`, `-max-archive-bytes`, `-max-memory-bytes` | the archive bounds above |
-| `-quiet` | say nothing about files that were read |
-| `-envelope` | for programs that run `gofast`: a JSON line for each input, in order, naming the path given, `{"path":...,"document":{...}}` (with `-format markdown` or `text`, `"markdown"` or `"text"` and a string), `{"path":...,"error":{"kind":...,"message":...}}` for one that could not be read (`kind`: `not_found`, `malformed`, `unsupported`, `password_required`, `wrong_password`, `key_required`, `limit_exceeded`, or `failed`; what this command itself refuses is named as what a library refuses is: a bound on an archive, a member, the nesting of archives or standard input is `limit_exceeded`, a damaged archive or member `malformed`, an encrypted member `password_required`), `{"path":...,"skipped":...}` for an archive member not read. Without it, a failure is only a message on standard error, and a document names only its file. Not with `-dir` |
+| `-quiet` | say nothing about files that were read or skipped; failures are still reported |
+| `-envelope` | for programs that run `gofast`: a JSON line for each input, in order, naming the path given, `{"path":...,"document":{...}}` (with `-format markdown` or `text`, `"markdown"` or `"text"` and a string), `{"path":...,"error":{"kind":...,"message":...}}` for one that could not be read (`kind`: `not_found`, `malformed`, `unsupported`, `password_required`, `wrong_password`, `key_required`, `limit_exceeded`, or `failed`; what this command itself refuses is named as what a library refuses is: a bound on an archive, a member, the nesting of archives or standard input is `limit_exceeded`, a damaged archive or member `malformed`, an encrypted member `password_required`), `{"path":...,"skipped":...}`, with the reason, for what gave no document and is not a failure: an archive member no library reads, a tar hard link to a member read under its own name. An archive member that could not be read (encrypted, damaged, past a bound) is an `error` line. Without it, a failure is only a message on standard error, and a document names only its file. Not with `-dir` |
 | `-version` | print the version |
 | `-furniture`, `-stored[=kinds]`, `-part-markers`, `-exclude-display[=reasons]`, `-children` | the render flags every go-fast command shares; they affect Markdown and text only |
 | `-loc-markers` | in Markdown and text, a line before each block with its place (part, then page, box, cell range, member, byte offset and length, characters, anchor, as the JSON gives them), so that a chunk keeps its citation |

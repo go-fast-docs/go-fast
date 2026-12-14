@@ -128,8 +128,11 @@ class Result:
     """One line of what ``extract_many`` read.
 
     ``document`` is the document: a dict for JSON, a string for Markdown
-    and text. ``error`` is set for a file that could not be read, and
-    ``skipped`` (a reason) for a member of an archive that was not read.
+    and text. ``error`` is set for a file, or a member of an archive,
+    that could not be read. ``skipped`` (a reason) is set for what gave
+    no document and is not a failure: a member of an archive that no
+    library reads (a picture, other binary data), a tar hard link to a
+    member read under its own name. ``ok`` is true only for a document.
     """
 
     path: str

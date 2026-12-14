@@ -100,6 +100,20 @@ test('extractMany', async () => {
   for await (const r of gofast.extractMany([])) assert.fail(`nothing expected, got ${r.path}`);
 });
 
+test('a member no library reads is skipped', async () => {
+  // A picture in an archive: no document, and no failure.
+  const zip = path.join(tmp(), 'site.zip');
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1]);
+  fs.writeFileSync(zip, storedZipOf([['index.html', Buffer.from('<p>Home</p>')], ['logo.png', png]]));
+  const results = [];
+  for await (const r of gofast.extractMany([zip])) results.push(r);
+  assert.deepEqual(results.map((r) => r.path), [`${zip}/index.html`, `${zip}/logo.png`]);
+  assert.ok(results[0].ok && !('skipped' in results[0]));
+  assert.equal(results[1].ok, false);
+  assert.equal(results[1].skipped, 'binary data, which no library reads');
+  assert.ok(!('error' in results[1]) && !('document' in results[1]));
+});
+
 test('extractMany stops early', async () => {
   const d = tmp();
   for (let i = 0; i < 50; i++) fs.writeFileSync(path.join(d, `${String(i).padStart(2, '0')}.txt`), `File ${i}.\n`);
@@ -134,20 +148,34 @@ test('version and the command', () => {
 
 // A zip archive of one member, stored (not compressed).
 function storedZip(name, data) {
-  const crc = crc32(data);
-  const n = Buffer.from(name);
-  const local = Buffer.alloc(30);
-  local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(10, 4);
-  local.writeUInt32LE(crc, 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22);
-  local.writeUInt16LE(n.length, 26);
-  const central = Buffer.alloc(46);
-  central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(10, 6);
-  central.writeUInt32LE(crc, 16); central.writeUInt32LE(data.length, 20); central.writeUInt32LE(data.length, 24);
-  central.writeUInt16LE(n.length, 28);
+  return storedZipOf([[name, data]]);
+}
+
+// A zip archive of the members given as [name, data], stored.
+function storedZipOf(members) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const [name, data] of members) {
+    const crc = crc32(data);
+    const n = Buffer.from(name);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(10, 4);
+    local.writeUInt32LE(crc, 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(n.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(10, 6);
+    central.writeUInt32LE(crc, 16); central.writeUInt32LE(data.length, 20); central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(n.length, 28); central.writeUInt32LE(offset, 42);
+    locals.push(local, n, data);
+    centrals.push(central, n);
+    offset += 30 + n.length + data.length;
+  }
+  const directory = Buffer.concat(centrals);
   const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10);
-  end.writeUInt32LE(46 + n.length, 12); end.writeUInt32LE(30 + n.length + data.length, 16);
-  return Buffer.concat([local, n, data, central, n, end]);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(members.length, 8); end.writeUInt16LE(members.length, 10);
+  end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
 }
 
 function crc32(buf) {

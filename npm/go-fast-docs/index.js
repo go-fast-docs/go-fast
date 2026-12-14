@@ -208,7 +208,9 @@ async function extractBytes(data, opts = {}) {
  * Read many files, directories and archives with one gofast command.
  * Yields a result for each document as it is read, in the order of the
  * paths given: { path, ok, document } or { path, ok: false, error } or
- * { path, ok: false, skipped }. Leaving the loop early stops the command.
+ * { path, ok: false, skipped } (a reason: what gave no document and is
+ * not a failure, such as a picture in an archive). Leaving the loop early
+ * stops the command.
  */
 async function* extractMany(paths, opts = {}) {
   const names = [...paths].map(String);

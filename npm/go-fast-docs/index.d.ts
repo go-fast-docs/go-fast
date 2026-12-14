@@ -46,6 +46,13 @@ export interface ManyOptions extends Omit<Options, 'timeout'> {
   workers?: number;
 }
 
+/**
+ * One result of extractMany: a document; the error of a file, or of a
+ * member of an archive, that could not be read; or `skipped`, the reason
+ * something gave no document without being a failure (a member of an
+ * archive that no library reads, such as a picture; a tar hard link to a
+ * member read under its own name).
+ */
 export type Result =
   | { path: string; ok: true; document: Document | string }
   | { path: string; ok: false; error: ExtractError }

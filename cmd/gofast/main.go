@@ -28,7 +28,9 @@
 // -dir writes each document to a file of its own instead, in a tree
 // that mirrors the inputs. Only documents go to standard output:
 // everything said about them goes to standard error, and the exit status
-// is 1 if any input or member could not be read.
+// is 1 if any input or member could not be read. A member of an archive
+// that no library reads (a picture, other binary data) is skipped, with
+// a note: that is not a failure.
 package main
 
 import (
@@ -105,8 +107,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		maxArchive  = flags.Int64("max-archive-bytes", 0, "bytes decompressed from one archive and the archives in it (0: the default, 64 GiB; -1: no limit)")
 		maxMemory   = flags.Int64("max-memory-bytes", 0, "bytes of decompressed archive members held at once by all the workers together (0: the default, 4 GiB); one member larger than it is still read, alone")
 		xmlAttrs    = flags.Bool("xml-attributes", true, "in XML read generically (no profile fits), make each attribute a note; -xml-attributes=false leaves them out, for data-style XML")
-		envelope    = flags.Bool("envelope", false, "for programs: write a JSON line for each document and each failure, in order, naming the path given: {\"path\":...,\"document\":{...}} (with -format markdown or text, \"markdown\" or \"text\" and a string), {\"path\":...,\"error\":{\"kind\":...,\"message\":...}}, or {\"path\":...,\"skipped\":...} for an archive member not read; messages still go to standard error")
-		quiet       = flags.Bool("quiet", false, "say nothing about files that were read; failures are still reported")
+		envelope    = flags.Bool("envelope", false, "for programs: write a JSON line for each document and each failure, in order, naming the path given: {\"path\":...,\"document\":{...}} (with -format markdown or text, \"markdown\" or \"text\" and a string), {\"path\":...,\"error\":{\"kind\":...,\"message\":...}}, or {\"path\":...,\"skipped\":...} for what gave no document and is not a failure (an archive member no library reads, a tar hard link to a member read under its own name); messages still go to standard error")
+		quiet       = flags.Bool("quiet", false, "say nothing about files that were read or skipped; failures are still reported")
 		showVersion = flags.Bool("version", false, "print the version and exit")
 	)
 	var xmlProfiles fileList
@@ -284,7 +286,7 @@ type task struct {
 	size    int64
 	done    func() // when the task is finished with r
 	err     error  // the task is this error, reported in its place
-	note    string // the task is this note, reported in its place
+	note    string // the task is this note, reported in its place: something skipped, which is not a failure
 }
 
 // result is a task read.
@@ -357,7 +359,11 @@ func (c *config) process(ctx context.Context, inputs []input, stdin io.Reader, s
 		return 1
 	}
 	if !c.quiet {
-		fmt.Fprintf(stderr, "gofast: %d documents, %d not read, in %.1fs\n", w.documents, w.failures, time.Since(start).Seconds())
+		skipped := ""
+		if w.skipped > 0 {
+			skipped = fmt.Sprintf(", %d skipped", w.skipped)
+		}
+		fmt.Fprintf(stderr, "gofast: %d documents, %d not read%s, in %.1fs\n", w.documents, w.failures, skipped, time.Since(start).Seconds())
 	}
 	return w.status
 }
@@ -438,10 +444,23 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 		refs.add()
 		err = c.extractor.Walk(ctx, k, in.path, r, size, gofast.WalkOptions{MaxDepth: c.maxDepth, Hold: mem.hold},
 			func(m gofast.Member) error {
-				refs.add()
 				release := m.Release
+				mk := gofast.Detect(m.Path, "", m.R, m.Size)
+				if mk.Library == "" {
+					// A member no library reads (a picture in a zip of a
+					// site) is skipped, with a note: nothing that could be
+					// read is lost, so it is no failure.
+					if release != nil {
+						release()
+					}
+					if !send(task{display: in.path + "/" + m.Path, note: noLibrary}) {
+						return ctx.Err()
+					}
+					return nil
+				}
+				refs.add()
 				ok := send(task{display: in.path + "/" + m.Path, name: name + "/" + m.Path, rel: in.rel + "/" + m.Path,
-					kind: gofast.Detect(m.Path, "", m.R, m.Size), r: m.R, size: m.Size, done: func() {
+					kind: mk, r: m.R, size: m.Size, done: func() {
 						if release != nil {
 							release()
 						}
@@ -467,6 +486,11 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 		}
 	}
 }
+
+// noLibrary is the note for an archive member that no library reads:
+// what Detect gives the zero Kind for, which is binary input (images,
+// audio, executables).
+const noLibrary = "binary data, which no library reads"
 
 // notRead is the error of an archive member that was not read. It wraps
 // the error of go-fast-core that says what kind of reason it is
@@ -616,6 +640,7 @@ type writer struct {
 	written   int
 	documents int
 	failures  int
+	skipped   int // notes: what gave no document and is not a failure
 	status    int
 	paths     map[string]bool // files written under -dir
 	closed    bool
@@ -650,6 +675,7 @@ func (w *writer) write(r result) {
 		r.err = r.task.err
 	}
 	if r.note != "" {
+		w.skipped++
 		if !w.c.quiet {
 			fmt.Fprintf(w.stderr, "%s: %s\n", r.display, r.note)
 		}
