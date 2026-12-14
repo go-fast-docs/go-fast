@@ -8,6 +8,8 @@ import (
 	"path"
 	"strings"
 
+	"github.com/go-fast-docs/go-fast-core/cfb"
+	"github.com/go-fast-docs/go-fast-core/envelope"
 	gofasthtml "github.com/go-fast-docs/go-fast-html"
 	gofastmsbin "github.com/go-fast-docs/go-fast-msbin"
 )
@@ -157,21 +159,29 @@ const sniffBytes = 4096
 // as a Content-Type gives it) decides first, unless it is one mail
 // programs give whatever the file (application/octet-stream,
 // application/zip, text/plain); then the extension of name; then, but
-// for text/plain, which is text, the bytes:
+// for text/plain, which is text, the bytes, tested in this order (the
+// signatures a file begins with first, so that an archive holding a PDF
+// near its start is an archive):
 //
-//   - "%PDF-1." or "%PDF-2." in the first 1 KiB is PDF;
 //   - a zip archive is XPS or OpenXPS (go-fast-pdf's) if a package
 //     relationship leads to a fixed document sequence (type
 //     .../fixedrepresentation, in either namespace), as go-fast-pdf
 //     tells them; otherwise Office if it has [Content_Types].xml, or a
 //     package relationship to a Visio document (some programs write
 //     Visio drawings with no [Content_Types].xml), OpenDocument or EPUB
-//     if its mimetype member says so, and otherwise an archive;
+//     if its mimetype member, the first in the archive, says so, and
+//     otherwise an archive;
 //   - gzip and tar (ustar) are archives;
 //   - "{\rtf" is RTF;
 //   - an OLE compound file is go-fast-msbin's when its directory holds
 //     the streams of a Word, Excel or PowerPoint 97-2003 file
-//     (go-fast-msbin's Detect), and otherwise email;
+//     (go-fast-msbin's Detect); go-fast-ooxml's when it is the envelope
+//     of an encrypted Office document of 2007 or later (the streams
+//     EncryptionInfo and EncryptedPackage, by go-fast-core's
+//     envelope.Detect, the test go-fast-ooxml itself makes); and
+//     otherwise email;
+//   - "%PDF-1." or "%PDF-2." in the first 1 KiB is PDF (a PDF may have a
+//     few bytes, or lines, before its header);
 //   - a web page a browser saved as one file (MHTML: a header with
 //     Snapshot-Content-Location, or From "Saved by ...", and a
 //     multipart/related Content-Type, as go-fast-html's Detect tells it)
@@ -269,7 +279,7 @@ var legacyMIME = map[string]bool{
 // 97-2003 file, by its bytes. A compound file is go-fast-msbin's when
 // go-fast-msbin's Detect names its format, as sniff decides. Other bytes
 // go where they say: RTF or HTML saved as .doc, a zip named .xls (such
-// files are common). Bytes that no library reads, and no bytes, are
+// files are common), an encrypted Office document of 2007 or later. Bytes that no library reads, and no bytes, are
 // go-fast-msbin's, which says what the file is (an Excel 2 to 4 workbook,
 // a Word 2 document).
 func legacy(name string, r io.ReaderAt, size int64) Kind {
@@ -302,8 +312,9 @@ func sniff(name string, r io.ReaderAt, size int64) Kind {
 	n, _ := r.ReadAt(head, 0)
 	head = head[:n]
 	switch {
-	case bytes.Contains(head[:min(len(head), 1024)], []byte("%PDF-1.")) || bytes.Contains(head[:min(len(head), 1024)], []byte("%PDF-2.")):
-		return Kind{LibPDF, ""}
+	// The signatures at the start come first: a zip or tar archive whose
+	// first member is a PDF stored as it is, or an OpenDocument file with
+	// an early stored PDF, has "%PDF-" in its first 1 KiB too.
 	case bytes.HasPrefix(head, []byte("PK\x03\x04")) || bytes.HasPrefix(head, []byte("PK\x05\x06")):
 		return sniffZip(r, size)
 	case bytes.HasPrefix(head, []byte{0x1f, 0x8b}):
@@ -315,12 +326,20 @@ func sniff(name string, r io.ReaderAt, size int64) Kind {
 	case bytes.HasPrefix(head, []byte("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")):
 		// An OLE compound file: a Word, Excel or PowerPoint 97-2003
 		// file, by the streams go-fast-msbin's Detect finds in its
-		// directory, or an Outlook message; go-fast-email refuses
-		// another.
+		// directory; an encrypted Office document of 2007 or later,
+		// which go-fast-ooxml opens with a password or a key; or an
+		// Outlook message; go-fast-email refuses another.
 		if f := gofastmsbin.Detect(r, size); f != "" {
 			return Kind{LibMSBin, f}
 		}
+		if encryptedOffice(r, size) {
+			return Kind{LibOOXML, ""}
+		}
 		return Kind{LibEmail, ""}
+	case bytes.Contains(head[:min(len(head), 1024)], []byte("%PDF-1.")) || bytes.Contains(head[:min(len(head), 1024)], []byte("%PDF-2.")):
+		// Before the tests of text: a PDF may have lines before its
+		// header, which must not make a message of it.
+		return Kind{LibPDF, ""}
 	case gofasthtml.Detect("", head) == "mht":
 		return Kind{LibHTML, "mht"}
 	case vobjBegin(head):
@@ -341,6 +360,19 @@ func sniff(name string, r io.ReaderAt, size int64) Kind {
 		return Kind{}
 	}
 	return Kind{LibHTML, gofasthtml.Detect(name, head)}
+}
+
+// encryptedOffice reports whether a compound file is the envelope of an
+// encrypted Office document of 2007 or later ([MS-OFFCRYPTO] 2.3: the
+// streams EncryptionInfo and EncryptedPackage), by go-fast-core's test,
+// which go-fast-ooxml makes of the files it is given: read from the
+// directory alone. An envelope under rights management, or one whose
+// encryption is not stated, is not told here: the same streams hold an
+// Office document or an XPS one, and nothing in the directory says
+// which.
+func encryptedOffice(r io.ReaderAt, size int64) bool {
+	f, err := cfb.OpenDirectory(r, size)
+	return err == nil && envelope.Detect(f) == envelope.Password
 }
 
 // isBinary reports whether the start of an input is not text: it has a NUL

@@ -127,9 +127,16 @@ def _error(path: str | None, err: dict[str, str], stderr: str = "") -> ExtractEr
 class Result:
     """One line of what ``extract_many`` read.
 
+    ``path`` is the path given, or a member's path under its archive's
+    (a path that is not valid UTF-8 has U+FFFD for each byte that is
+    not, so it cannot be matched to the path given byte for byte).
     ``document`` is the document: a dict for JSON, a string for Markdown
-    and text. ``error`` is set for a file that could not be read, and
-    ``skipped`` (a reason) for a member of an archive that was not read.
+    and text. ``error`` is set for a file, or a member of an archive,
+    that could not be read. ``skipped`` (a reason) is set for what gave
+    no document and is not a failure: a member of an archive that no
+    library reads (a picture, other binary data), a tar hard link to a
+    member read under its own name, a directory with no file of a known
+    format. ``ok`` is true only for a document.
     """
 
     path: str
@@ -245,6 +252,16 @@ def extract(path: StrPath, *, format: Format = "json", password: str | None = No
     ``ValueError`` for a path that gives several documents (a directory,
     an archive): read those with ``extract_many``.
 
+    Two things are not failures of reading and are raised as Python
+    gives them: ``subprocess.TimeoutExpired`` when ``timeout`` (seconds)
+    passes, the command having been stopped; and ``FileNotFoundError``
+    or ``PermissionError`` (an ``OSError``) when the command cannot be
+    started. ``TypeError`` is raised for an option that does not exist.
+
+    The path ``"-"`` is not a file's name here, as it is not for the
+    command, which reads its standard input for it (empty, in this
+    package): give a file of that name as ``"./-"``.
+
     ``password`` opens an encrypted file; it is passed to the command in
     its environment, never on its command line. The other options are
     the command's flags, by name with ``_`` for ``-``: ``spans``,
@@ -265,7 +282,10 @@ def extract_bytes(data: bytes, *, format: Format = "json", password: str | None 
                   timeout: float | None = None, **options: Any) -> Any:
     """Read one document from its bytes; its format is told from them.
 
-    As ``extract``; the document's ``source.name`` is ``"-"``.
+    As ``extract``, with the same exceptions; the document's
+    ``source.name`` is ``"-"``. Data the command refuses before it has
+    read all of it (larger than ``max_input_bytes``) raises the
+    ``ExtractError`` that says why (``LimitExceeded``).
     """
     args, env = _command(format, 1, password, options)
     return _one(args + ["-"], env, format, bytes(data), timeout, "the data")
@@ -282,7 +302,11 @@ def extract_many(paths: Iterable[StrPath], *, format: Format = "json", workers: 
     at once (the command's default: the number of processors). The other
     arguments are as for ``extract``.
 
-    Stopping early (leaving the loop) stops the command.
+    Stopping early (leaving the loop) stops the command. There is no
+    ``timeout`` here. ``FileNotFoundError`` or ``PermissionError`` is
+    raised, at the first result asked for, when the command cannot be
+    started, and an ``ExtractError`` at the end when the command itself
+    failed.
     """
     names = [os.fspath(p) for p in paths]
     if not names:

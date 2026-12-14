@@ -8,6 +8,16 @@ name: Release
 # and the Scoop manifest to AOShei/scoop-bucket; and publishes the Python package,
 # go-fast-docs, to PyPI, and the npm package, go-fast-docs, to npm. The
 # release notes are the version's section of CHANGELOG.md.
+#
+# Nothing is published before the checks that can stop a release have
+# passed: the tag is a release's (no pre-release such as v1.2.3-rc1) and
+# its commit is on main, CHANGELOG.md has its section, the tree is the
+# tag's, and the command built on the runner says the tag's version. A
+# release, once published, cannot be taken back from the registries.
+#
+# The actions are pinned by commit: a tag can be moved, and this workflow
+# holds the tokens and the identity that publish. The comment beside each
+# names the version the commit is.
 on:
   push:
     tags: ['v*']
@@ -24,10 +34,27 @@ jobs:
     outputs:
       version: ${{ steps.notes.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v7
+
+      # A pre-release tag (v1.2.3-rc1) would be published as the newest
+      # version by PyPI, npm, Homebrew and Scoop alike: this workflow
+      # publishes releases only. And a tag on a commit that is not on
+      # main would publish what was never merged.
+      - name: The tag is a release's, on main
+        run: |
+          if ! printf '%s\n' "$GITHUB_REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::${GITHUB_REF_NAME} is not a release's tag (vMAJOR.MINOR.PATCH): nothing is published for a pre-release or any other tag"
+            exit 1
+          fi
+          git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo "::error::the commit of ${GITHUB_REF_NAME} ($(git rev-parse HEAD)) is not on main: nothing is published"
+            exit 1
+          fi
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
 
@@ -46,7 +73,18 @@ jobs:
       - name: The tree is the tag's
         run: test -z "$(git status --porcelain)"
 
-      - uses: goreleaser/goreleaser-action@v7
+      # Before anything is published: the command, built here as
+      # .goreleaser.yaml builds it, says the tag's version.
+      - name: The command built here says the tag's version
+        run: |
+          CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o "$RUNNER_TEMP/gofast" ./cmd/gofast
+          got=$("$RUNNER_TEMP/gofast" -version)
+          if [ "$got" != "gofast ${GITHUB_REF_NAME}" ]; then
+            echo "::error::gofast -version says '$got', not 'gofast ${GITHUB_REF_NAME}': nothing is published"
+            exit 1
+          fi
+
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
           version: v2.20.5
@@ -58,20 +96,24 @@ jobs:
           # Writes the manifest to AOShei/scoop-bucket, and nothing else.
           SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
 
+      # As soon as the files exist, before any step that may fail: a
+      # release that is published has its attestation.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: dist/gofast_${{ steps.notes.outputs.version }}_checksums.txt
+
+      # The same check on the binary that was released; it stops the
+      # Python and npm packages if it fails.
       - name: The binary says the tag's version
         run: |
           got=$(dist/gofast_linux_amd64_v1/gofast -version)
           if [ "$got" != "gofast ${GITHUB_REF_NAME}" ]; then
-            echo "gofast -version says '$got', not 'gofast ${GITHUB_REF_NAME}'"
+            echo "::error::gofast -version says '$got', not 'gofast ${GITHUB_REF_NAME}'"
             exit 1
           fi
 
-      - uses: actions/attest@v4
-        with:
-          subject-checksums: dist/gofast_${{ steps.notes.outputs.version }}_checksums.txt
-
       # The Python package: a wheel for each platform, with its binary.
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
       - name: Python wheels
@@ -79,13 +121,13 @@ jobs:
           python python/build_wheels.py --dist dist --archive-version "${{ steps.notes.outputs.version }}" --version "${{ steps.notes.outputs.version }}" --out wheels
           pip install twine
           twine check --strict wheels/*.whl
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheels
           path: wheels/
       # The npm packages: go-fast-docs, and one with the binary for each
       # platform.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - name: npm packages
@@ -93,11 +135,11 @@ jobs:
           python npm/build_packages.py --dist dist --archive-version "${{ steps.notes.outputs.version }}" --version "${{ steps.notes.outputs.version }}" --out "$RUNNER_TEMP/npm"
           mkdir npm-packages
           for d in "$RUNNER_TEMP"/npm/*; do (cd npm-packages && npm pack "$d"); done
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm
           path: npm-packages/
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notes
           path: ${{ runner.temp }}/notes.md
@@ -109,7 +151,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: notes
       - name: The release has its notes
@@ -134,11 +176,11 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: wheels
           path: wheels
-      - uses: pypa/gh-action-pypi-publish@v1.14.3
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: wheels/
 
@@ -156,12 +198,12 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: npm
           path: npm-packages
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           registry-url: https://registry.npmjs.org

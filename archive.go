@@ -4,10 +4,13 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"bufio"
+	"compress/flate"
 	"compress/gzip"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"math"
 	"path"
@@ -17,6 +20,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	gofastcore "github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/charset"
 	"github.com/go-fast-docs/go-fast-core/inflate"
 	"github.com/go-fast-docs/go-fast-core/ziprecover"
 )
@@ -33,8 +38,16 @@ const (
 	DefaultMaxArchiveBytes = 64 << 30
 	// DefaultMaxArchiveMembers bounds the members of an archive read as
 	// one document with the members as its children (an archive embedded
-	// in a document, or Extract). The command reads each member of an
-	// archive it is given as a document of its own, with no such bound.
+	// in a document, or Extract), read or left out. The command reads
+	// each member of an archive it is given as a document of its own,
+	// with no such bound.
+	//
+	// It is 10,000 where go-fast-odf, go-fast-rtf, go-fast-msbin and
+	// go-fast-pdf list at most 4,096 children: theirs are objects embedded
+	// in one document, and an archive's members are documents in their
+	// own right, which an ordinary archive holds by the thousand. It is
+	// go-fast-xml's bound on the documents one file hands over
+	// (gofastxml.MaxChildren).
 	DefaultMaxArchiveMembers = 10000
 )
 
@@ -53,7 +66,10 @@ const deflateRatio = 1032
 // Member is one file in an archive.
 type Member struct {
 	// Path is the member's name in the archive, slash-separated, with no
-	// leading slash, "." or ".." element, and no control character.
+	// leading slash, "." or ".." element, and no control character. A
+	// name the archive does not give in UTF-8 is read from the archive's
+	// own Unicode form of it when it has one (a zip's Info-ZIP Unicode
+	// Path field), and otherwise as code page 437: see Repaired.
 	Path string
 	// Size is the member's size, decompressed.
 	Size int64
@@ -63,6 +79,13 @@ type Member struct {
 	// longer needed: it gives back what WalkOptions.Hold accounted for
 	// them, and for an archive the member is in that was held for it.
 	Release func()
+	// Repaired, when not empty, says what was assumed or lost in reading
+	// the member: that its name is not UTF-8 and was read as code page
+	// 437 (a zip member) or as windows-1252 (a tar member), or that the gzip file it is the one file of is damaged and
+	// these are the bytes decompressed before the damage. It is the
+	// message of the warning input.repaired that the member's document is
+	// to carry (the command and Extract add it).
+	Repaired string
 
 	held int64 // what Hold accounted for the bytes
 }
@@ -78,10 +101,36 @@ type Skipped struct {
 	// Note says that nothing is missing: the member is another name for
 	// one that is read (a tar hard link).
 	Note bool
+	// Err is the error of go-fast-core that says what kind of reason it
+	// is, for errors.Is: gofastcore.ErrLimitExceeded when Limit is set,
+	// gofastcore.ErrUnsupported for an encrypted member (no password
+	// opens it: the encryption of zip members is not read),
+	// gofastcore.ErrMalformed for a damaged one (or a damaged archive
+	// inside the archive). It is nil for any other reason, and for a Note.
+	Err error
+	// Repaired, when not empty, says what was assumed of the member's
+	// name, which is not UTF-8, to give Path: what Member.Repaired says
+	// of a member that is read.
+	Repaired string
 }
 
-// ErrArchive wraps an archive that cannot be read at all.
-var ErrArchive = errors.New("gofast: archive cannot be read")
+// encryptedMember is Skipped.Reason for an encrypted zip member.
+const encryptedMember = "encrypted: the encryption of zip members is not read"
+
+// ErrArchive wraps an archive that cannot be read at all, or is damaged
+// from some member on. It wraps gofastcore.ErrMalformed.
+var ErrArchive error = &kindError{"gofast: archive cannot be read", gofastcore.ErrMalformed}
+
+// kindError is an error of this package that wraps the error of
+// go-fast-core that says what kind it is, so that errors.Is tells it as
+// it tells a library's; its message is its own.
+type kindError struct {
+	msg  string
+	kind error
+}
+
+func (e *kindError) Error() string { return e.msg }
+func (e *kindError) Unwrap() error { return e.kind }
 
 // archiveWalker reads the members of archives within bounds that hold
 // for the whole walk, nested archives included.
@@ -152,13 +201,22 @@ func (w *archiveWalker) walkZip(r io.ReaderAt, size int64, fn func(Member) error
 		if f.FileInfo().IsDir() || mode&^0o777 != 0 && !mode.IsRegular() {
 			continue
 		}
-		name, ok := memberPath(f.Name)
+		raw, assumed := zipName(f.Name, f.Extra)
+		// A member left out says what was assumed of its name, as one
+		// that is read does.
+		skip := func(s Skipped) {
+			s.Repaired = assumed
+			skip(s)
+		}
+		name, ok := memberPath(raw)
 		if !ok {
-			skip(Skipped{Path: cleanName(f.Name), Reason: "its name is not a path inside the archive"})
+			skip(Skipped{Path: cleanName(raw), Reason: "its name is not a path inside the archive"})
 			continue
 		}
 		if f.Flags&1 != 0 {
-			skip(Skipped{Path: name, Reason: "encrypted"})
+			// No password opens it here: the encryption of zip members
+			// is not read, as go-fast-ooxml says of a package's.
+			skip(Skipped{Path: name, Reason: encryptedMember, Err: gofastcore.ErrUnsupported})
 			continue
 		}
 		var m Member
@@ -168,32 +226,32 @@ func (w *archiveWalker) walkZip(r io.ReaderAt, size int64, fn func(Member) error
 		case f.Method == zip.Store && f.CompressedSize64 == f.UncompressedSize64:
 			off, err := f.DataOffset()
 			if err != nil || off < 0 || off > size || f.UncompressedSize64 > uint64(size-off) {
-				skip(Skipped{Path: name, Reason: "damaged"})
+				skip(Skipped{Path: name, Reason: "damaged", Err: gofastcore.ErrMalformed})
 				continue
 			}
 			m = Member{Path: name, Size: int64(f.UncompressedSize64), R: io.NewSectionReader(r, off, int64(f.UncompressedSize64))}
 		default:
 			if f.CompressedSize64 > uint64(size) {
-				skip(Skipped{Path: name, Reason: "damaged"})
+				skip(Skipped{Path: name, Reason: "damaged", Err: gofastcore.ErrMalformed})
 				continue
 			}
 			if f.UncompressedSize64 > uint64(w.maxMember) {
-				skip(Skipped{Path: name, Reason: fmt.Sprintf("larger than %d bytes decompressed", w.maxMember), Limit: true})
+				skip(Skipped{Path: name, Reason: fmt.Sprintf("larger than %d bytes decompressed", w.maxMember), Limit: true, Err: gofastcore.ErrLimitExceeded})
 				continue
 			}
 			// No more than deflate can make of the compressed bytes is
 			// believed: a member said to be larger is damaged.
 			if f.Method == zip.Deflate && f.UncompressedSize64 > f.CompressedSize64*deflateRatio+1024 {
-				skip(Skipped{Path: name, Reason: "damaged: its size is more than its compressed size allows"})
+				skip(Skipped{Path: name, Reason: "damaged: its size is more than its compressed size allows", Err: gofastcore.ErrMalformed})
 				continue
 			}
 			rc, err := f.Open()
 			if err != nil {
-				reason := "damaged"
+				reason, kind := "damaged", gofastcore.ErrMalformed
 				if errors.Is(err, zip.ErrAlgorithm) {
-					reason = fmt.Sprintf("compressed with a method not supported (%d)", f.Method)
+					reason, kind = fmt.Sprintf("compressed with a method not supported (%d)", f.Method), nil
 				}
-				skip(Skipped{Path: name, Reason: reason})
+				skip(Skipped{Path: name, Reason: reason, Err: kind})
 				continue
 			}
 			var rerr error
@@ -203,10 +261,15 @@ func (w *archiveWalker) walkZip(r io.ReaderAt, size int64, fn func(Member) error
 				return rerr
 			}
 			if rerr != nil {
-				skip(Skipped{Path: name, Reason: rerr.Error(), Limit: errors.Is(rerr, errMember)})
+				s := Skipped{Path: name, Reason: rerr.Error(), Err: gofastcore.ErrMalformed}
+				if errors.Is(rerr, errMember) {
+					s.Limit, s.Err = true, gofastcore.ErrLimitExceeded
+				}
+				skip(s)
 				continue
 			}
 		}
+		m.Repaired = assumed
 		if err := fn(m); err != nil {
 			return err
 		}
@@ -285,9 +348,15 @@ func (w *archiveWalker) walkTar(src io.Reader, inPlace bool, fn func(Member) err
 			}
 			return fmt.Errorf("gofast: tar: %v: %w", err, ErrArchive)
 		}
+		rawName, assumed := tarName(h.Name)
+		skip := func(s Skipped) {
+			s.Repaired = assumed
+			skip(s)
+		}
 		if h.Typeflag == tar.TypeLink {
-			if name, ok := memberPath(h.Name); ok {
-				target, _ := memberPath(h.Linkname)
+			if name, ok := memberPath(rawName); ok {
+				linkName, _ := tarName(h.Linkname)
+				target, _ := memberPath(linkName)
 				if seen[target] {
 					skip(Skipped{Path: name, Reason: fmt.Sprintf("a hard link to %s, which is read under that name", target), Note: true})
 				} else {
@@ -299,18 +368,21 @@ func (w *archiveWalker) walkTar(src io.Reader, inPlace bool, fn func(Member) err
 		if h.Typeflag != tar.TypeReg && h.Typeflag != tar.TypeGNUSparse {
 			continue
 		}
-		name, ok := memberPath(h.Name)
+		name, ok := memberPath(rawName)
 		if !ok {
-			skip(Skipped{Path: cleanName(h.Name), Reason: "its name is not a path inside the archive"})
+			skip(Skipped{Path: cleanName(rawName), Reason: "its name is not a path inside the archive"})
 			continue
 		}
-		seen[name] = true
+		if !w.counting {
+			// Past the bound on members nothing more is kept of them.
+			seen[name] = true
+		}
 		if sparse(h) {
 			skip(Skipped{Path: name, Reason: "a sparse file, which is not read"})
 			continue
 		}
 		if h.Size < 0 {
-			skip(Skipped{Path: name, Reason: "damaged"})
+			skip(Skipped{Path: name, Reason: "damaged", Err: gofastcore.ErrMalformed})
 			continue
 		}
 		var m Member
@@ -320,13 +392,13 @@ func (w *archiveWalker) walkTar(src io.Reader, inPlace bool, fn func(Member) err
 		case inPlace && sr != nil:
 			off, err := sr.Seek(0, io.SeekCurrent)
 			if err != nil || h.Size > sr.Size()-off {
-				skip(Skipped{Path: name, Reason: "damaged"})
+				skip(Skipped{Path: name, Reason: "damaged", Err: gofastcore.ErrMalformed})
 				continue
 			}
 			m = Member{Path: name, Size: h.Size, R: io.NewSectionReader(sr, off, h.Size)}
 		default:
 			if h.Size > w.maxMember {
-				skip(Skipped{Path: name, Reason: fmt.Sprintf("larger than %d bytes decompressed", w.maxMember), Limit: true})
+				skip(Skipped{Path: name, Reason: fmt.Sprintf("larger than %d bytes decompressed", w.maxMember), Limit: true, Err: gofastcore.ErrLimitExceeded})
 				continue
 			}
 			// The stream is taken from the bound as it is read.
@@ -339,6 +411,7 @@ func (w *archiveWalker) walkTar(src io.Reader, inPlace bool, fn func(Member) err
 				return fmt.Errorf("gofast: tar: %v: %w", rerr, ErrArchive)
 			}
 		}
+		m.Repaired = assumed
 		if err := fn(m); err != nil {
 			return err
 		}
@@ -386,19 +459,61 @@ func (w *archiveWalker) walkGzip(r io.ReaderAt, size int64, name string, fn func
 	if w.counting {
 		return fn(Member{Path: inner})
 	}
-	// The stream says nothing of its size; deflate bounds it.
-	m, err := w.read(inner, br, -1, size*deflateRatio+1024, false)
-	if w.stops(err) {
-		return err
-	}
-	if err != nil {
-		if errors.Is(err, errMember) {
-			skip(Skipped{Path: inner, Reason: err.Error(), Limit: true})
-			return nil
+	// The stream says nothing of its size: what is read of it is held.
+	m, err := w.readStream(inner, br, size)
+	switch {
+	case err == nil:
+		return fn(m)
+	case w.stops(err) || errors.Is(err, errMember) || m.Size == 0:
+		if m.Release != nil {
+			m.Release()
 		}
+	}
+	switch {
+	case w.stops(err):
+		return err
+	case errors.Is(err, errMember):
+		skip(Skipped{Path: inner, Reason: err.Error(), Limit: true, Err: gofastcore.ErrLimitExceeded})
+		return nil
+	case m.Size == 0:
 		return fmt.Errorf("gofast: gzip: %v: %w", err, ErrArchive)
 	}
-	return fn(m)
+	// A gzip file cut short, with a checksum that does not match, or
+	// with bytes after its end that are no gzip data: what was
+	// decompressed before the damage is the member, which says so, and
+	// the file is then reported damaged, as a zip cut short is after the
+	// members found in it.
+	damage := gzipDamage(err)
+	m.Repaired = fmt.Sprintf("the gzip file it is in is damaged (%s): this is what was decompressed before the damage, %d bytes", damage, m.Size)
+	if err := fn(m); err != nil {
+		return err
+	}
+	return partialError{fmt.Errorf("gofast: gzip: %s (%v); the %d bytes decompressed before the damage were read, as %s: %w",
+		damage, err, m.Size, inner, ErrArchive)}
+}
+
+// partialError is the error of an archive that is damaged and whose one
+// member was given as far as it could be read: the error says so itself.
+type partialError struct{ error }
+
+func (e partialError) Unwrap() error { return e.error }
+
+// gzipDamage says in plain words what an error of decompressing a gzip
+// file is (go-fast-core's inflate, or compress/gzip for a file too large
+// to hold).
+func gzipDamage(err error) string {
+	var corrupt flate.CorruptInputError
+	switch {
+	case errors.Is(err, inflate.ErrShort), errors.Is(err, io.ErrUnexpectedEOF):
+		return "the file is cut short"
+	case errors.Is(err, inflate.ErrChecksum), errors.Is(err, gzip.ErrChecksum):
+		return "its checksum or its length is not that of what was decompressed"
+	case errors.Is(err, inflate.ErrHeader), errors.Is(err, gzip.ErrHeader):
+		return "bytes that are no gzip data follow its end"
+	case errors.Is(err, inflate.ErrCorrupt), errors.As(err, &corrupt):
+		return "its compressed data is damaged"
+	}
+	return "it cannot be decompressed further"
 }
 
 // innerName is the name of the file a gzip file holds: the name its
@@ -425,10 +540,99 @@ func innerName(outer, header string) string {
 // errMember is a member larger than the bound on one member.
 var errMember = errors.New("larger than the bound on a member decompressed")
 
+// streamStart bounds the buffer a member of unknown size starts with.
+const streamStart = 64 << 20
+
+// readStream reads into memory a member whose size the archive does not
+// give (the one file of a gzip file): at most w.maxMember bytes. src
+// takes what it reads from the walk's decompression bound itself. When
+// src fails, what was read before is returned with its error, for the
+// caller to use or release. The
+// buffer starts at the size of the compressed file (hint; no more than
+// streamStart) and doubles as it fills, and what is held in memory for
+// it (WalkOptions.Hold) is the buffer, taken as it grows: never what
+// deflate could at most make of the compressed bytes, 1,032 times
+// their number, which for a file of 1 MiB is all a walk may hold.
+func (w *archiveWalker) readStream(name string, src io.Reader, hint int64) (Member, error) {
+	limit := min(w.maxMember, math.MaxInt64-1)
+	var held int64
+	var releases []func()
+	release := func() {
+		for _, r := range releases {
+			r()
+		}
+	}
+	// hold accounts for a buffer of n bytes in all; what the member holds
+	// already is its own, which it cannot give back while it waits.
+	hold := func(n int64) error {
+		if w.hold != nil {
+			r, err := w.hold(n-held, w.own+held)
+			if err != nil {
+				return fmt.Errorf("%w: %w", errHold, err)
+			}
+			releases = append(releases, r)
+		}
+		held = n
+		return nil
+	}
+	size := min(max(hint, 512), streamStart, limit+1)
+	if err := hold(size); err != nil {
+		return Member{}, err
+	}
+	buf := make([]byte, 0, size)
+	for {
+		if len(buf) == cap(buf) {
+			if int64(len(buf)) > limit {
+				release()
+				return Member{}, fmt.Errorf("%w (%d bytes)", errMember, limit)
+			}
+			if err := w.ctx.Err(); err != nil {
+				release()
+				return Member{}, err
+			}
+			// One byte past the bound is read, to know that it is passed.
+			size = limit + 1
+			if int64(cap(buf)) <= size/2 {
+				size = 2 * int64(cap(buf))
+			}
+			if err := hold(size); err != nil {
+				release()
+				return Member{}, err
+			}
+			grown := make([]byte, len(buf), size)
+			copy(grown, buf)
+			buf = grown
+		}
+		n, err := src.Read(buf[len(buf):cap(buf)])
+		buf = buf[:len(buf)+n]
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			// What was read before the error is the caller's to give or
+			// to release.
+			if int64(len(buf)) > limit {
+				release()
+				return Member{}, fmt.Errorf("%w (%d bytes)", errMember, limit)
+			}
+			return Member{Path: name, Size: int64(len(buf)), R: bytesReaderAt(buf), Release: release, held: held}, err
+		}
+	}
+	if int64(len(buf)) > limit {
+		release()
+		return Member{}, fmt.Errorf("%w (%d bytes)", errMember, limit)
+	}
+	if err := w.ctx.Err(); err != nil {
+		release()
+		return Member{}, err
+	}
+	return Member{Path: name, Size: int64(len(buf)), R: bytesReaderAt(buf), Release: release, held: held}, nil
+}
+
 // read reads a member into memory: at most w.maxMember bytes, taken from
 // the walk's decompression bound when budget is set (otherwise src
-// already takes them, as the stream of a gzip file does). declared is
-// the size the archive gives it, -1 if none; most is the most it can
+// already takes them, as the stream of a tar file in a gzip file does).
+// declared is the size the archive gives it; most is the most it can
 // plausibly be, which is what is held in memory for it and set aside.
 func (w *archiveWalker) read(name string, src io.Reader, declared, most int64, budget bool) (Member, error) {
 	limit := min(w.maxMember, math.MaxInt64-1)
@@ -500,11 +704,14 @@ func (b bytesReaderAt) ReadAt(p []byte, off int64) (int, error) {
 }
 
 // memberPath cleans a member's name: slash-separated, without a leading
-// slash or drive, "." and empty elements, and control characters. A name
-// with a ".." element, or nothing left, is not a path inside the archive.
+// slash or drive (a letter and a colon before a slash or backslash:
+// "C:/"), "." and empty elements, and control characters. A colon
+// anywhere else is part of the name ("1:30 notes.txt"). A name with a
+// ".." element, or nothing left, is not a path inside the archive.
 func memberPath(name string) (string, bool) {
 	name = cleanName(strings.ReplaceAll(name, `\`, "/"))
-	if len(name) >= 2 && name[1] == ':' {
+	if len(name) >= 3 && name[1] == ':' && name[2] == '/' &&
+		(name[0] >= 'A' && name[0] <= 'Z' || name[0] >= 'a' && name[0] <= 'z') {
 		name = name[2:]
 	}
 	var out []string
@@ -521,6 +728,101 @@ func memberPath(name string) (string, bool) {
 		return "", false
 	}
 	return strings.Join(out, "/"), true
+}
+
+// nameAssumed is Member.Repaired, and Skipped.Repaired, for a name that
+// is not UTF-8 and was read as the encoding named: "code page 437" for a
+// zip member, "windows-1252" for a tar member.
+func nameAssumed(encoding string) string {
+	return "its name in the archive is not UTF-8 and its encoding is not stated; " +
+		"it was read as " + encoding + ", which may not be the encoding it was written in"
+}
+
+// nameEscaped is added to nameAssumed for a tar member's name with bytes
+// that windows-1252 gives no character.
+const nameEscaped = "; the bytes that windows-1252 gives no character (0x81, 0x8D, 0x8F, 0x90, 0x9D) are written as %81, %8D, %8F, %90, %9D"
+
+// unicodePathID is the Info-ZIP Unicode Path extra field of a zip
+// member: a version byte (1), the CRC-32 of the name in the header, and
+// the name in UTF-8.
+const unicodePathID = 0x7075
+
+// zipName is a zip member's name as text. A name that is valid UTF-8 is
+// itself, whether the archive flags it as UTF-8 or not (macOS writes
+// UTF-8 names without the flag). One that is not (a zip written in the
+// writer's OEM code page) is the name its Unicode Path field gives
+// (extra: the member's extra fields), when there is one and its checksum
+// is that of the name; and otherwise the name read as code page 437,
+// which the zip format gives for a name without the UTF-8 flag. That
+// reading gives every byte from 0x80 a character of its own, so no two
+// names become one; but it is a guess (the same bytes are other letters
+// in code page 850 for some capitals), and assumed is then the message
+// that says so, for Member.Repaired.
+func zipName(raw string, extra []byte) (name, assumed string) {
+	if utf8.ValidString(raw) {
+		return raw, ""
+	}
+	for len(extra) >= 4 {
+		id, n := binary.LittleEndian.Uint16(extra), int(binary.LittleEndian.Uint16(extra[2:]))
+		if n > len(extra)-4 {
+			break
+		}
+		field := extra[4 : 4+n]
+		extra = extra[4+n:]
+		if id != unicodePathID || len(field) < 6 || field[0] != 1 {
+			continue
+		}
+		if u := string(field[5:]); binary.LittleEndian.Uint32(field[1:]) == crc32.ChecksumIEEE([]byte(raw)) && utf8.ValidString(u) {
+			return u, ""
+		}
+	}
+	s, _ := charset.DecodeCodePage(437, []byte(raw))
+	return s, nameAssumed("code page 437")
+}
+
+// tarName is a tar member's name, or the name it links to, as text. A
+// name that is valid UTF-8 is itself (a PAX record is UTF-8 already).
+// One that is not was written on a system whose locale was not UTF-8,
+// and a tar says nothing of it: it is read as windows-1252, which is
+// Latin-1 (ISO 8859-1) for every letter of it, the usual such locale;
+// code page 437 is the zip format's rule, not a tar's. assumed is then
+// the message that says so, for Member.Repaired.
+//
+// Windows-1252 gives five bytes no character; go-fast-core's decoder
+// makes of each the control character of its value, which a member's
+// path does not keep (memberPath), so that two names apart only by such
+// bytes would become one. Each is written "%" and its two hexadecimal
+// digits instead, and assumed says that too: every byte from 0x80 then
+// has its own text, and no two names become one.
+func tarName(raw string) (name, assumed string) {
+	if utf8.ValidString(raw) {
+		return raw, ""
+	}
+	var sb strings.Builder
+	escaped := false
+	for start := 0; start <= len(raw); {
+		end := start
+		for end < len(raw) && !undefined1252(raw[end]) {
+			end++
+		}
+		s, _ := charset.DecodeCodePage(1252, []byte(raw[start:end]))
+		sb.WriteString(s)
+		if end < len(raw) {
+			fmt.Fprintf(&sb, "%%%02X", raw[end])
+			escaped = true
+		}
+		start = end + 1
+	}
+	assumed = nameAssumed("windows-1252")
+	if escaped {
+		assumed += nameEscaped
+	}
+	return sb.String(), assumed
+}
+
+// undefined1252 reports whether windows-1252 gives the byte no character.
+func undefined1252(c byte) bool {
+	return c == 0x81 || c == 0x8D || c == 0x8F || c == 0x90 || c == 0x9D
 }
 
 // cleanName makes a name valid UTF-8 without control characters.
@@ -601,8 +903,12 @@ func (r *nest) wrap(release func()) func() {
 // walk. fn owns each Member: it calls Release, when set, once it no longer
 // needs the bytes, and may do so after Walk returns. An error from fn
 // stops the walk and is returned; an archive that cannot be read gives an
-// error wrapping ErrArchive, after the members before the damage, and one
-// stopped by MaxArchiveBytes an error wrapping ErrLimit.
+// error wrapping ErrArchive, after the members before the damage (of a
+// gzip file that holds one file: after what was decompressed of that file
+// before the damage, as a member whose Repaired says so), and one
+// stopped by MaxArchiveBytes an error wrapping ErrLimit. Both wrap the
+// error of go-fast-core that names their kind (gofastcore.ErrMalformed,
+// gofastcore.ErrLimitExceeded), as Skipped.Err does for a member.
 func (e *Extractor) Walk(ctx context.Context, k Kind, name string, r io.ReaderAt, size int64, opts WalkOptions,
 	fn func(Member) error, skip func(Skipped)) error {
 	if !k.IsArchive() {
@@ -626,7 +932,7 @@ func (e *Extractor) Walk(ctx context.Context, k Kind, name string, r io.ReaderAt
 				if m.Release != nil {
 					m.Release()
 				}
-				skip(Skipped{Path: m.Path, Reason: fmt.Sprintf("an archive nested more than %d deep", maxDepth), Limit: true})
+				skip(Skipped{Path: m.Path, Reason: fmt.Sprintf("an archive nested more than %d deep", maxDepth), Limit: true, Err: gofastcore.ErrLimitExceeded})
 				return nil
 			}
 			inner := &nest{n: 1, release: m.Release}
@@ -636,7 +942,7 @@ func (e *Extractor) Walk(ctx context.Context, k Kind, name string, r io.ReaderAt
 			inner.done()
 			if errors.Is(err, ErrArchive) {
 				// A damaged archive inside: what was read of it stands.
-				skip(Skipped{Path: m.Path, Reason: err.Error()})
+				skip(Skipped{Path: m.Path, Reason: err.Error(), Err: gofastcore.ErrMalformed})
 				return nil
 			}
 			return err
@@ -652,8 +958,9 @@ func (e *Extractor) Walk(ctx context.Context, k Kind, name string, r io.ReaderAt
 	return walk(k, name, "", r, size, 0, nil)
 }
 
-// ErrLimit wraps a walk stopped by MaxArchiveBytes.
-var ErrLimit = errors.New("gofast: archive bound reached")
+// ErrLimit wraps a walk stopped by MaxArchiveBytes. It wraps
+// gofastcore.ErrLimitExceeded.
+var ErrLimit error = &kindError{"gofast: archive bound reached", gofastcore.ErrLimitExceeded}
 
 // resolve applies the Limits convention: zero is def, negative no bound.
 func resolve(v, def int64) int64 {

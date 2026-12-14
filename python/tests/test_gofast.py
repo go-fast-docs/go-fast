@@ -68,6 +68,14 @@ def test_password() -> None:
     assert doc["source"]["format"] == "xlsx"
 
 
+def test_password_for_bytes() -> None:
+    # An encrypted file given as bytes is told by them, and opened.
+    data = ENCRYPTED.read_bytes()
+    with pytest.raises(gofast.PasswordRequired):
+        gofast.extract_bytes(data)
+    assert gofast.extract_bytes(data, password="s3cret")["source"]["format"] == "xlsx"
+
+
 def test_password_not_on_command_line() -> None:
     args, env = gofast._command("json", 1, "s3cret", {})
     assert "s3cret" not in args
@@ -96,6 +104,63 @@ def test_extract_many(tmp_path: Path) -> None:
     md = list(gofast.extract_many([tmp_path / "d"], format="markdown"))
     assert [r.document for r in md] == ["One.\n", "Two.\n"]
     assert list(gofast.extract_many([])) == []
+
+
+def test_skipped_member(tmp_path: Path) -> None:
+    # A picture in an archive is skipped: no document, and no failure.
+    z = tmp_path / "site.zip"
+    with zipfile.ZipFile(z, "w") as f:
+        f.writestr("index.html", "<p>Home</p>")
+        f.writestr("logo.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01")
+    results = list(gofast.extract_many([z]))
+    assert [r.path for r in results] == [str(z) + "/index.html", str(z) + "/logo.png"]
+    assert results[0].ok and results[0].skipped is None
+    skipped = results[1]
+    assert not skipped.ok and skipped.error is None and skipped.document is None
+    assert skipped.skipped == "binary data, which no library reads"
+
+
+def test_directory_with_nothing_to_read(tmp_path: Path) -> None:
+    d = tmp_path / "empty"
+    d.mkdir()
+    results = list(gofast.extract_many([d]))
+    assert len(results) == 1 and not results[0].ok and results[0].error is None
+    assert results[0].path == str(d) and results[0].skipped == f"no file of a known format in {d}"
+    with pytest.raises(gofast.ExtractError) as e:
+        gofast.extract(d)
+    assert e.value.kind == "skipped" and e.value.message == f"no file of a known format in {d}"
+
+
+def test_large_input_refused_early() -> None:
+    # More than a pipe holds, and over the bound: the command stops reading.
+    big = b"a" * (8 << 20)
+    with pytest.raises(gofast.LimitExceeded) as e:
+        gofast.extract_bytes(big, max_input_bytes=1000)
+    assert e.value.kind == "limit_exceeded"
+    with pytest.raises(gofast.ExtractError, match="-images"):
+        gofast.extract_bytes(big, images="bogus")
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs a named pipe")
+def test_timeout(tmp_path: Path) -> None:
+    # A named pipe nobody writes to: the command waits until it is stopped.
+    fifo = tmp_path / "never.txt"
+    os.mkfifo(fifo)
+    with pytest.raises(subprocess.TimeoutExpired):
+        gofast.extract(fifo, timeout=0.2)
+
+
+def test_command_cannot_be_started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "a.txt").write_text("A.\n")
+    monkeypatch.setenv("GOFAST_BINARY", str(tmp_path / "no-such-gofast"))
+    with pytest.raises(FileNotFoundError):
+        gofast.extract(tmp_path / "a.txt")
+    with pytest.raises(FileNotFoundError):
+        gofast.extract_bytes(b"A.")
+    with pytest.raises(FileNotFoundError):
+        list(gofast.extract_many([tmp_path]))
+    with pytest.raises(FileNotFoundError):
+        gofast.version()
 
 
 def test_extract_many_stops_early(tmp_path: Path) -> None:

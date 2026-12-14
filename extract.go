@@ -27,11 +27,17 @@ type Extractor struct {
 	MaxMemberBytes int64
 	// MaxArchiveBytes bounds the bytes decompressed from one archive and
 	// the archives inside it. Zero means DefaultMaxArchiveBytes;
-	// negative, no bound.
+	// negative, no bound. For an archive read as one document (Extract,
+	// or an archive embedded in a document) it is the default of
+	// Limits.MaxDecodedBytes, which bounds the archive in its place when
+	// the caller sets it.
 	MaxArchiveBytes int64
-	// MaxArchiveMembers bounds the members read of an archive that is
-	// read as one document (Extract, or an archive embedded in a
-	// document). Zero means DefaultMaxArchiveMembers; negative, no bound.
+	// MaxArchiveMembers bounds the members of an archive that is read as
+	// one document (Extract, or an archive embedded in a document): those
+	// read and those left out (encrypted, a name that is not a path inside
+	// the archive, damaged), each of which is a child. The members past it
+	// are counted, in a warning limit.exceeded on the document. Zero means
+	// DefaultMaxArchiveMembers; negative, no bound.
 	MaxArchiveMembers int
 	// Charset is the character set, as a MIME charset label ("shift_jis",
 	// "windows-1251"), of text that declares none and whose set the
@@ -165,13 +171,20 @@ func (e *Extractor) Child(ctx context.Context, name, mimeType string, r io.Reade
 // archiveDocument reads an archive as one document: one empty body part
 // (with part.no_text, at info), and a child for each member, read through opts.ExtractChild (so core's depth limit
 // bounds nested archives). Members left out are listed as children with
-// a warning saying why, or counted in a warning on the document.
+// a warning saying why. No more than MaxArchiveMembers children are
+// listed, read or left out; the members past it are counted in a
+// warning on the document.
 func (e *Extractor) archiveDocument(ctx context.Context, format string, r io.ReaderAt, size int64, opts *gofastcore.Options) (*gofastcore.Document, error) {
 	if opts == nil {
 		opts = &gofastcore.Options{}
 	}
-	ctx, decode := gofastcore.WithDecodeBudget(ctx, opts.Limits, gofastcore.ResolveLimit(e.MaxArchiveBytes, DefaultMaxArchiveBytes))
+	maxArchive := gofastcore.ResolveLimit(e.MaxArchiveBytes, DefaultMaxArchiveBytes)
+	ctx, decode := gofastcore.WithDecodeBudget(ctx, opts.Limits, maxArchive)
 	defer decode.Close()
+	// Which bound the budget is: this package's on an archive, when the
+	// caller sets no Limits.MaxDecodedBytes and no document the archive
+	// is embedded in has less left; else core's on decoded bytes.
+	byArchive := opts.Limits.MaxDecodedBytes == 0 && decode.Left() == maxArchive
 	doc := gofastcore.New(format)
 	doc.Source = gofastcore.Source{Format: format, Name: opts.Name, MIME: archiveMIME[format], Size: size}
 	maxMembers := int(gofastcore.ResolveLimit(int64(e.MaxArchiveMembers), DefaultMaxArchiveMembers))
@@ -192,10 +205,22 @@ func (e *Extractor) archiveDocument(ctx context.Context, format string, r io.Rea
 		// The child takes from the budget what the walk has left, and the
 		// walk then has what the child left.
 		decode.Settle(w.left)
-		doc.Children = append(doc.Children, member(opts.ExtractChild(ctx, m.Path, "", m.R, m.Size), m.Path))
+		child := opts.ExtractChild(ctx, m.Path, "", m.R, m.Size)
+		if child != nil && m.Repaired != "" {
+			child.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, m.Repaired)
+		}
+		doc.Children = append(doc.Children, member(child, m.Path))
 		w.left = max(decode.Left(), 0)
 		return nil
 	}, func(s Skipped) {
+		// A member left out is a child too, and counts as one: past the
+		// bound it is only counted, as a member that would be read is.
+		if members == maxMembers {
+			over++
+			return
+		}
+		members++
+		w.counting = members == maxMembers
 		child := gofastcore.New("")
 		child.Source = gofastcore.Source{Name: s.Path}
 		sev, code := gofastcore.SeverityWarning, gofastcore.WarnChildNotExtracted
@@ -206,15 +231,24 @@ func (e *Extractor) archiveDocument(ctx context.Context, format string, r io.Rea
 			sev = gofastcore.SeverityInfo
 		}
 		child.Warn(sev, code, s.Reason)
+		if s.Repaired != "" {
+			child.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, s.Repaired)
+		}
 		doc.Children = append(doc.Children, member(child, s.Path))
 	})
 	decode.Settle(max(w.left, 0))
 	switch {
+	case errors.Is(err, errBudget) && byArchive:
+		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			fmt.Sprintf("the bound on bytes decompressed from an archive and the archives in it (Extractor.MaxArchiveBytes, %d bytes) was reached; the rest of the archive was not read", maxArchive))
 	case errors.Is(err, errBudget):
 		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 			gofastcore.DecodeLimitMessage("the rest of the archive was not read"))
 	case errors.Is(err, ErrArchive) && len(doc.Children) == 0:
 		return nil, fmt.Errorf("%v: %w", err, gofastcore.ErrMalformed)
+	case errors.As(err, new(partialError)):
+		// The error says what was read: the start of the one member.
+		doc.Warn(gofastcore.SeverityError, gofastcore.WarnInputRepaired, err.Error())
 	case errors.Is(err, ErrArchive):
 		doc.Warn(gofastcore.SeverityError, gofastcore.WarnInputRepaired, err.Error()+"; the members before the damage were read")
 	case err != nil:

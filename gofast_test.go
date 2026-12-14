@@ -205,7 +205,7 @@ func TestWalkSkips(t *testing.T) {
 	w.Write([]byte("x"))
 	z.Close()
 	_, skipped, err = walkAll(t, &Extractor{}, Kind{LibArchive, "zip"}, "e.zip", b.Bytes(), WalkOptions{})
-	if err != nil || len(skipped) != 1 || skipped[0].Reason != "encrypted" {
+	if err != nil || len(skipped) != 1 || skipped[0].Reason != "encrypted: the encryption of zip members is not read" {
 		t.Errorf("encrypted: %+v %v", skipped, err)
 	}
 	// Damaged archives.
@@ -577,6 +577,27 @@ func TestMemberPath(t *testing.T) {
 		if got != want || ok != (want != "") {
 			t.Errorf("memberPath(%q) = %q %v", in, got, ok)
 		}
+	}
+}
+
+// TestMemberPathColon: only a drive (a letter and a colon before a slash
+// or backslash) is taken off a name; a colon elsewhere is part of it, and
+// two names that differ before it stay two names.
+func TestMemberPathColon(t *testing.T) {
+	for in, want := range map[string]string{
+		"1:30 notes.txt": "1:30 notes.txt", "a: b.txt": "a: b.txt", "9:15 réunion.txt": "9:15 réunion.txt",
+		"::x.txt": "::x.txt", "C:b.txt": "C:b.txt", "d/1:2.txt": "d/1:2.txt", "1:/x.txt": "1:/x.txt",
+		"C:/Users/x/a.txt": "Users/x/a.txt", `c:\Users\x\a.txt`: "Users/x/a.txt", "C:/": "",
+	} {
+		got, ok := memberPath(in)
+		if got != want || ok != (want != "") {
+			t.Errorf("memberPath(%q) = %q %v, want %q", in, got, ok, want)
+		}
+	}
+	b := zipOf(t, file{name: "1:x.txt", body: "one"}, file{name: "2:x.txt", body: "two"})
+	got, _, err := walkAll(t, &Extractor{}, Kind{LibArchive, "zip"}, "n.zip", b, WalkOptions{})
+	if err != nil || strings.Join(got, ",") != "1:x.txt=one,2:x.txt=two" {
+		t.Errorf("%q %v", got, err)
 	}
 }
 

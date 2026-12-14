@@ -67,6 +67,13 @@ test('password', async () => {
   assert.equal(doc.source.format, 'xlsx');
 });
 
+test('password for bytes', async () => {
+  // An encrypted file given as bytes is told by them, and opened.
+  const data = fs.readFileSync(ENCRYPTED);
+  await assert.rejects(gofast.extractBytes(data), gofast.PasswordRequiredError);
+  assert.equal((await gofast.extractBytes(data, { password: 's3cret' })).source.format, 'xlsx');
+});
+
 test('the password is not on the command line', () => {
   const { args, env } = gofast._command({ password: 's3cret' }, 1);
   assert.ok(!args.includes('s3cret'));
@@ -98,6 +105,98 @@ test('extractMany', async () => {
   for await (const r of gofast.extractMany([path.join(d, 'd')], { format: 'markdown' })) md.push(r.document);
   assert.deepEqual(md, ['One.\n', 'Two.\n']);
   for await (const r of gofast.extractMany([])) assert.fail(`nothing expected, got ${r.path}`);
+});
+
+test('a member no library reads is skipped', async () => {
+  // A picture in an archive: no document, and no failure.
+  const zip = path.join(tmp(), 'site.zip');
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1]);
+  fs.writeFileSync(zip, storedZipOf([['index.html', Buffer.from('<p>Home</p>')], ['logo.png', png]]));
+  const results = [];
+  for await (const r of gofast.extractMany([zip])) results.push(r);
+  assert.deepEqual(results.map((r) => r.path), [`${zip}/index.html`, `${zip}/logo.png`]);
+  assert.ok(results[0].ok && !('skipped' in results[0]));
+  assert.equal(results[1].ok, false);
+  assert.equal(results[1].skipped, 'binary data, which no library reads');
+  assert.ok(!('error' in results[1]) && !('document' in results[1]));
+});
+
+test('a directory with nothing to read is skipped', async () => {
+  const d = path.join(tmp(), 'empty');
+  fs.mkdirSync(d);
+  const results = [];
+  for await (const r of gofast.extractMany([d])) results.push(r);
+  assert.deepEqual(results, [{ path: d, ok: false, skipped: `no file of a known format in ${d}` }]);
+  await assert.rejects(gofast.extract(d), (e) => {
+    assert.ok(e instanceof gofast.ExtractError);
+    assert.equal(e.kind, 'skipped');
+    assert.equal(e.detail, `no file of a known format in ${d}`);
+    return true;
+  });
+});
+
+// The cases below ended the caller's process with an error no try/catch
+// could see: now each is a rejection, or an error thrown in the loop.
+
+test('extractBytes rejects when the command refuses large input early', async () => {
+  // More than a pipe holds (64 KiB), and over the bound: the command
+  // stops reading, and the rest of the write fails with EPIPE.
+  const big = Buffer.alloc(8 << 20, 'a');
+  await assert.rejects(gofast.extractBytes(big, { maxInputBytes: 1000 }), (e) => {
+    assert.ok(e instanceof gofast.LimitExceededError, `${e.name}: ${e.message}`);
+    assert.equal(e.kind, 'limit_exceeded');
+    return true;
+  });
+  // An option's value the command refuses, before it reads anything.
+  await assert.rejects(gofast.extractBytes(big, { images: 'bogus' }), (e) => {
+    assert.ok(e instanceof gofast.ExtractError, `${e.name}: ${e.message}`);
+    assert.match(e.message, /-images/);
+    return true;
+  });
+});
+
+test('extractBytes rejects when the signal aborts', async () => {
+  const big = Buffer.alloc(32 << 20, 'a');
+  // Aborted while the command runs: it has only begun to read the input.
+  const running = new AbortController();
+  const p = gofast.extractBytes(big, { signal: running.signal });
+  running.abort();
+  await assert.rejects(p, { name: 'AbortError' });
+  // Aborted before the call.
+  await assert.rejects(gofast.extractBytes(big, { signal: AbortSignal.abort() }), { name: 'AbortError' });
+  await assert.rejects(gofast.extract(ENCRYPTED, { signal: AbortSignal.abort() }), { name: 'AbortError' });
+});
+
+test('extractMany throws in the loop when the signal aborts', async () => {
+  const d = tmp();
+  for (let i = 0; i < 200; i++) fs.writeFileSync(path.join(d, `${String(i).padStart(3, '0')}.txt`), `File ${i}.\n`);
+  // Aborted while the command runs: it has just been started.
+  const running = new AbortController();
+  const it = gofast.extractMany([d], { workers: 1, signal: running.signal });
+  const first = it.next();
+  running.abort();
+  await assert.rejects(first, { name: 'AbortError' });
+  // Aborted before the call.
+  await assert.rejects((async () => {
+    for await (const r of gofast.extractMany([d], { signal: AbortSignal.abort() })) assert.ok(r.path);
+  })(), { name: 'AbortError' });
+});
+
+test('a command that cannot be started', async () => {
+  const saved = process.env.GOFAST_BINARY;
+  process.env.GOFAST_BINARY = path.join(tmp(), 'no-such-gofast');
+  try {
+    const d = tmp();
+    fs.writeFileSync(path.join(d, 'a.txt'), 'A.\n');
+    await assert.rejects(gofast.extract(path.join(d, 'a.txt')), { code: 'ENOENT' });
+    await assert.rejects(gofast.extractBytes(Buffer.alloc(1 << 20, 'a')), { code: 'ENOENT' });
+    await assert.rejects((async () => {
+      for await (const r of gofast.extractMany([d])) assert.fail(`nothing expected, got ${r.path}`);
+    })(), { code: 'ENOENT' });
+  } finally {
+    if (saved === undefined) delete process.env.GOFAST_BINARY;
+    else process.env.GOFAST_BINARY = saved;
+  }
 });
 
 test('extractMany stops early', async () => {
@@ -134,20 +233,34 @@ test('version and the command', () => {
 
 // A zip archive of one member, stored (not compressed).
 function storedZip(name, data) {
-  const crc = crc32(data);
-  const n = Buffer.from(name);
-  const local = Buffer.alloc(30);
-  local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(10, 4);
-  local.writeUInt32LE(crc, 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22);
-  local.writeUInt16LE(n.length, 26);
-  const central = Buffer.alloc(46);
-  central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(10, 6);
-  central.writeUInt32LE(crc, 16); central.writeUInt32LE(data.length, 20); central.writeUInt32LE(data.length, 24);
-  central.writeUInt16LE(n.length, 28);
+  return storedZipOf([[name, data]]);
+}
+
+// A zip archive of the members given as [name, data], stored.
+function storedZipOf(members) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const [name, data] of members) {
+    const crc = crc32(data);
+    const n = Buffer.from(name);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(10, 4);
+    local.writeUInt32LE(crc, 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(n.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(10, 6);
+    central.writeUInt32LE(crc, 16); central.writeUInt32LE(data.length, 20); central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(n.length, 28); central.writeUInt32LE(offset, 42);
+    locals.push(local, n, data);
+    centrals.push(central, n);
+    offset += 30 + n.length + data.length;
+  }
+  const directory = Buffer.concat(centrals);
   const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10);
-  end.writeUInt32LE(46 + n.length, 12); end.writeUInt32LE(30 + n.length + data.length, 16);
-  return Buffer.concat([local, n, data, central, n, end]);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(members.length, 8); end.writeUInt16LE(members.length, 10);
+  end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
 }
 
 function crc32(buf) {

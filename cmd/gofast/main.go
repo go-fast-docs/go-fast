@@ -9,7 +9,9 @@
 //	gofast [flags] file-or-directory...
 //
 // A directory stands for the files in it and below it whose extension is
-// one of those formats or an archive's (.zip, .tar, .tgz, .gz). A file
+// one of those formats or an archive's (.zip, .tar, .tgz, .gz); symbolic
+// links in it are not followed. One with no such file is said so, and is
+// not a failure. A file
 // named on the command line is read whatever its name: its format is
 // decided by its extension when that is one of those formats (an Office
 // 97-2003 extension by the bytes), and otherwise by its bytes. "-" is
@@ -22,13 +24,17 @@
 // message) are read by whichever library reads their format, and come
 // with the document that holds them.
 //
-// With one input that is not an archive the JSON is indented; otherwise
-// each document is one line (JSON Lines), in the order of the inputs and
-// of the members in each archive, whatever order the workers finish in.
+// When the inputs come to one file that is not an archive (one file
+// named, or a directory that holds one), the JSON is indented; otherwise,
+// and for standard input, each document is one line (JSON Lines), in the
+// order of the inputs and of the members in each archive, whatever order
+// the workers finish in.
 // -dir writes each document to a file of its own instead, in a tree
 // that mirrors the inputs. Only documents go to standard output:
 // everything said about them goes to standard error, and the exit status
-// is 1 if any input or member could not be read.
+// is 1 if any input or member could not be read. A member of an archive
+// that no library reads (a picture, other binary data) is skipped, with
+// a note: that is not a failure.
 package main
 
 import (
@@ -37,6 +43,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"io/fs"
 	"math"
@@ -51,6 +58,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-fast-docs/go-fast"
 	gofastcore "github.com/go-fast-docs/go-fast-core"
@@ -91,22 +99,22 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		output      = flags.String("o", "", "write to this file instead of standard output")
 		dir         = flags.String("dir", "", "write each document to a file of its own in this directory, in a tree that mirrors the inputs (name.ext.json, .md or .txt)")
 		jobs        = flags.Int("j", runtime.NumCPU(), "files read at once")
-		images      = flags.String("images", "meta", "images: none, meta (a block for each, with its size and ID) or data (and their bytes)")
-		spans       = flags.Bool("spans", false, "record inline styling, links and declared display of ranges of text")
+		images      = flags.String("images", "meta", "pictures: meta (a block for each, with its place, size and alternative text), data (their bytes too) or none (no block for a picture; its alternative text is kept as a note)")
+		spans       = flags.Bool("spans", false, "report bold, italic and the like, and links, as spans")
 		cells       = flags.Bool("cells", false, "report what the cells of a spreadsheet hold besides what they show: formulas, types and stored values")
-		password    = flags.String("password", "", "password passed to the extractor of encrypted files")
+		password    = flags.String("password", "", "password of an encrypted file, and of encrypted files embedded in it")
 		passwordEnv = flags.String("password-env", "", "the name of an environment variable that holds the password, which keeps it off the command line, where other users of the machine can see it")
-		charset     = flags.String("charset", "", "the character set (shift_jis, gbk, windows-1250, ...) of text that declares none and whose set is not recognised from its bytes: such text files are refused without it, and text in messages has U+FFFD")
-		maxInput    = flags.Int64("max-input-bytes", 0, "bytes of one file or member (0: each library's default; -1: no limit)")
-		maxDecoded  = flags.Int64("max-decoded-bytes", 0, "bytes decompressed in one document and the files embedded in it (0: each library's default; -1: no limit)")
+		charset     = flags.String("charset", "", "the character set (shift_jis, gbk, windows-1250, ...) of text that declares none and whose set is not recognised from its bytes: such text files are refused without it, and text in messages has U+FFFD. It never overrides a set the input declares or one recognised from its bytes; the -charset of gofasthtml and gofastxml is another thing, the encoding of every input, which does")
+		maxInput    = flags.Int64("max-input-bytes", 0, "size of a file read, or of an archive member (0: each library's default; -1: no limit); also the bound on standard input and pipes, which are read into memory (0: 1 GiB)")
+		maxDecoded  = flags.Int64("max-decoded-bytes", 0, "decompressed bytes read from a file and the files embedded in it; each library counts what its format expands (0: each library's default; -1: no limit)")
 		maxText     = flags.Int64("max-text-bytes", 0, "bytes of text a document and the files embedded in it may hold (0: the default, 256 MiB; -1: no limit)")
-		maxDepth    = flags.Int("max-depth", 0, "how deeply archives inside archives, and embedded documents, are followed (0: the default, 4)")
+		maxDepth    = flags.Int("max-depth", 0, "how deeply archives inside archives, and embedded documents, are followed (0: the default, 4). The -max-depth of gofasthtml is another thing, how deeply elements may nest, which this command leaves at its default")
 		maxMember   = flags.Int64("max-member-bytes", 0, "bytes of one archive member decompressed (0: the default, 1 GiB; -1: no limit)")
 		maxArchive  = flags.Int64("max-archive-bytes", 0, "bytes decompressed from one archive and the archives in it (0: the default, 64 GiB; -1: no limit)")
-		maxMemory   = flags.Int64("max-memory-bytes", 0, "bytes of decompressed archive members held at once by all the workers together (0: the default, 4 GiB); one member larger than it is still read, alone")
+		maxMemory   = flags.Int64("max-memory-bytes", 0, "bytes of decompressed archive members held at once by all the workers together (0: the default, 4 GiB; -1: no limit); one member larger than it is still read, alone")
 		xmlAttrs    = flags.Bool("xml-attributes", true, "in XML read generically (no profile fits), make each attribute a note; -xml-attributes=false leaves them out, for data-style XML")
-		envelope    = flags.Bool("envelope", false, "for programs: write a JSON line for each document and each failure, in order, naming the path given: {\"path\":...,\"document\":{...}} (with -format markdown or text, \"markdown\" or \"text\" and a string), {\"path\":...,\"error\":{\"kind\":...,\"message\":...}}, or {\"path\":...,\"skipped\":...} for an archive member not read; messages still go to standard error")
-		quiet       = flags.Bool("quiet", false, "say nothing about files that were read; failures are still reported")
+		envelope    = flags.Bool("envelope", false, "for programs: write a JSON line for each document and each failure, in order, naming the path given: {\"path\":...,\"document\":{...}} (with -format markdown or text, \"markdown\" or \"text\" and a string), {\"path\":...,\"error\":{\"kind\":...,\"message\":...}}, or {\"path\":...,\"skipped\":...} for what gave no document and is not a failure (an archive member no library reads, a tar hard link to a member read under its own name, a directory with no file of a known format); messages still go to standard error")
+		quiet       = flags.Bool("quiet", false, "say nothing about files that were read or skipped; failures are still reported, and a directory with no file of a known format is still named")
 		showVersion = flags.Bool("version", false, "print the version and exit")
 	)
 	var xmlProfiles fileList
@@ -213,6 +221,7 @@ type input struct {
 	rel  string // its path under -dir: slash-separated
 	std  bool   // standard input
 	err  error  // with -envelope, what kept the path from being read
+	note string // a directory that stands for no file: what is said of it
 }
 
 // collect makes the list of inputs.
@@ -244,8 +253,10 @@ func collect(args []string, stderr io.Writer, envelope bool) ([]input, int) {
 			continue
 		}
 		var found []input
+		unread := false // something in it could not be listed
 		err = filepath.WalkDir(arg, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
+				unread = true
 				if envelope {
 					found = append(found, input{path: p, err: err})
 					return nil
@@ -255,6 +266,9 @@ func collect(args []string, stderr io.Writer, envelope bool) ([]input, int) {
 				return nil
 			}
 			// Office keeps a lock file named "~$..." beside an open file.
+			// Only regular files: a symbolic link is not followed, to a
+			// file or to a directory, so that a directory never stands
+			// for a file outside it, or for one file twice.
 			if d.Type().IsRegular() && gofast.KnownExtension(d.Name()) && !strings.HasPrefix(d.Name(), "~$") {
 				rel, err := filepath.Rel(arg, p)
 				if err != nil {
@@ -265,7 +279,13 @@ func collect(args []string, stderr io.Writer, envelope bool) ([]input, int) {
 			return nil
 		})
 		if err != nil {
+			unread = true
 			failed(arg, err)
+		}
+		if len(found) == 0 && !unread {
+			// Nothing to read is said, in the directory's turn; it is not a
+			// failure of reading.
+			found = append(found, input{path: arg, note: "no file of a known format in " + arg})
 		}
 		sort.Slice(found, func(i, j int) bool { return found[i].path < found[j].path })
 		inputs = append(inputs, found...)
@@ -284,7 +304,11 @@ type task struct {
 	size    int64
 	done    func() // when the task is finished with r
 	err     error  // the task is this error, reported in its place
-	note    string // the task is this note, reported in its place
+	// repaired is what was assumed to read the member (gofast.Member's
+	// Repaired): the document says so with the warning input.repaired.
+	repaired string
+	note     string // the task is this note, reported in its place: something skipped, which is not a failure
+	input    bool   // the note is of an input (a directory with nothing to read), said whole and under -quiet too
 }
 
 // result is a task read.
@@ -301,12 +325,24 @@ func (c *config) process(ctx context.Context, inputs []input, stdin io.Reader, s
 	defer cancel()
 	start := time.Now()
 
-	// One input that is not an archive: its JSON is indented.
-	single := len(inputs) == 1 && !inputs[0].std && c.dir == ""
+	// One file that is not an archive, and not standard input: its JSON
+	// is indented.
+	single := len(inputs) == 1 && !inputs[0].std && inputs[0].note == "" && c.dir == ""
 	if single {
 		if k, ok := kindOfFile(inputs[0].path); !ok || k.IsArchive() {
 			single = false
 		}
+	}
+
+	// The output is opened before anything is read: a file that cannot
+	// be written (-o in a directory that does not exist) ends the run
+	// here, not after every input was read for nothing. A file made
+	// here that nothing is written to is removed at the end.
+	w := newWriter(c, stdout, stderr, single)
+	defer w.close()
+	if w.err != nil {
+		fmt.Fprintf(stderr, "gofast: writing: %v\n", w.err)
+		return 1
 	}
 
 	window := make(chan struct{}, 4*c.jobs) // tasks between the producer and the writer
@@ -331,8 +367,6 @@ func (c *config) process(ctx context.Context, inputs []input, stdin io.Reader, s
 		close(results)
 	}()
 
-	w := newWriter(c, stdout, stderr, single)
-	defer w.close()
 	pending := map[int]result{}
 	next := 0
 	for r := range results {
@@ -357,7 +391,11 @@ func (c *config) process(ctx context.Context, inputs []input, stdin io.Reader, s
 		return 1
 	}
 	if !c.quiet {
-		fmt.Fprintf(stderr, "gofast: %d documents, %d not read, in %.1fs\n", w.documents, w.failures, time.Since(start).Seconds())
+		skipped := ""
+		if w.skipped > 0 {
+			skipped = fmt.Sprintf(", %d skipped", w.skipped)
+		}
+		fmt.Fprintf(stderr, "gofast: %d documents, %d not read%s, in %.1fs\n", w.documents, w.failures, skipped, time.Since(start).Seconds())
 	}
 	return w.status
 }
@@ -415,6 +453,12 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 			}
 			continue
 		}
+		if in.note != "" {
+			if !send(task{display: in.path, note: in.note, input: true}) {
+				return
+			}
+			continue
+		}
 		r, size, closeFn, err := open(in, stdin, c.maxInput)
 		if err != nil {
 			if !send(task{display: in.path, err: err}) {
@@ -438,10 +482,23 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 		refs.add()
 		err = c.extractor.Walk(ctx, k, in.path, r, size, gofast.WalkOptions{MaxDepth: c.maxDepth, Hold: mem.hold},
 			func(m gofast.Member) error {
-				refs.add()
 				release := m.Release
+				mk := gofast.Detect(m.Path, "", m.R, m.Size)
+				if mk.Library == "" {
+					// A member no library reads (a picture in a zip of a
+					// site) is skipped, with a note: nothing that could be
+					// read is lost, so it is no failure.
+					if release != nil {
+						release()
+					}
+					if !send(task{display: in.path + "/" + m.Path, note: noLibrary}) {
+						return ctx.Err()
+					}
+					return nil
+				}
+				refs.add()
 				ok := send(task{display: in.path + "/" + m.Path, name: name + "/" + m.Path, rel: in.rel + "/" + m.Path,
-					kind: gofast.Detect(m.Path, "", m.R, m.Size), r: m.R, size: m.Size, done: func() {
+					kind: mk, r: m.R, size: m.Size, repaired: m.Repaired, done: func() {
 						if release != nil {
 							release()
 						}
@@ -453,9 +510,15 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 				return nil
 			},
 			func(s gofast.Skipped) {
-				t := task{display: in.path + "/" + s.Path, err: errors.New("not read: " + s.Reason)}
+				// What was assumed of its name is said with the reason:
+				// there is no document to carry the warning.
+				reason := s.Reason
+				if s.Repaired != "" {
+					reason += " (" + s.Repaired + ")"
+				}
+				t := task{display: in.path + "/" + s.Path, err: &notRead{reason: reason, kind: s.Err}}
 				if s.Note {
-					t.err, t.note = nil, s.Reason
+					t.err, t.note = nil, reason
 				}
 				send(t)
 			})
@@ -467,6 +530,23 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 		}
 	}
 }
+
+// noLibrary is the note for an archive member that no library reads:
+// what Detect gives the zero Kind for, which is binary input (images,
+// audio, executables).
+const noLibrary = "binary data, which no library reads"
+
+// notRead is the error of an archive member that was not read. It wraps
+// the error of go-fast-core that says what kind of reason it is
+// (gofast.Skipped.Err), if any, so that -envelope names the kind as it
+// does for a file a library refuses.
+type notRead struct {
+	reason string
+	kind   error
+}
+
+func (e *notRead) Error() string { return "not read: " + e.reason }
+func (e *notRead) Unwrap() error { return e.kind }
 
 // open opens an input for reading at any offset: a regular file in
 // place; standard input, a pipe or a device read into memory, up to
@@ -485,7 +565,7 @@ func open(in input, stdin io.Reader, maxInput int64) (io.ReaderAt, int64, func()
 			return nil, 0, nil, err
 		}
 		if int64(len(b)) > limit {
-			return nil, 0, nil, fmt.Errorf("larger than %d bytes, the bound on input read into memory (-max-input-bytes)", limit)
+			return nil, 0, nil, fmt.Errorf("larger than %d bytes, the bound on input read into memory (-max-input-bytes): %w", limit, gofastcore.ErrLimitExceeded)
 		}
 		return bytesAt(b), int64(len(b)), func() {}, nil
 	}
@@ -527,6 +607,9 @@ func (c *config) extract(ctx context.Context, t task) (res result) {
 	o := c.opts
 	o.Name = t.name
 	res.doc, res.err = c.extractor.ExtractKind(ctx, t.kind, "", t.r, t.size, &o)
+	if res.doc != nil && t.repaired != "" {
+		res.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, t.repaired)
+	}
 	return res
 }
 
@@ -604,23 +687,31 @@ type writer struct {
 	written   int
 	documents int
 	failures  int
+	skipped   int // notes: what gave no document and is not a failure
 	status    int
-	paths     map[string]bool // files written under -dir
+	paths     map[string]string // files written under -dir: by pathKey, the path as written
 	closed    bool
+	created   bool // the -o file did not exist before this run
 	err       error
 	jsonOpts  *gofastcore.JSONOptions // indented for one input, else (or with -children=separate) one line per document
 	buf       []byte                  // the JSON of a document; see jsonBufferLimit
 }
 
 func newWriter(c *config, stdout, stderr io.Writer, single bool) *writer {
-	w := &writer{c: c, stderr: stderr, single: single, paths: map[string]bool{}}
+	w := &writer{c: c, stderr: stderr, single: single, paths: map[string]string{}}
 	if single && !c.separate && !c.envelope {
 		w.jsonOpts = &gofastcore.JSONOptions{Indent: "  "}
 	}
 	switch {
 	case c.dir != "":
 	case c.output != "":
-		f, err := os.Create(c.output)
+		// Whether the file is this run's own: one that it made and
+		// wrote no document to is removed when the run ends (close).
+		f, err := os.OpenFile(c.output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		w.created = err == nil
+		if errors.Is(err, fs.ErrExist) {
+			f, err = os.Create(c.output)
+		}
 		if err != nil {
 			w.err = err
 			return w
@@ -638,7 +729,13 @@ func (w *writer) write(r result) {
 		r.err = r.task.err
 	}
 	if r.note != "" {
-		if !w.c.quiet {
+		w.skipped++
+		switch {
+		case r.input:
+			// Said even under -quiet: without it a run given only such
+			// a directory would end with no word and no document.
+			fmt.Fprintf(w.stderr, "gofast: %s\n", r.note)
+		case !w.c.quiet:
 			fmt.Fprintf(w.stderr, "%s: %s\n", r.display, r.note)
 		}
 		if w.c.envelope && w.err == nil {
@@ -816,7 +913,10 @@ func (w *writer) envelopeLine(path, key string, add func([]byte) []byte) error {
 // errorKind names what went wrong in an -envelope error, from the errors
 // every library returns (go-fast-core's Err values), "not_found" for a
 // path that does not exist, and "failed" for any other, such as a file
-// that cannot be opened.
+// that cannot be opened. This command's own bounds (on an archive, on a
+// member, on nesting, on standard input) wrap ErrLimitExceeded, a
+// damaged archive or member ErrMalformed and an encrypted member
+// ErrPasswordRequired, so that they are named as a library's are.
 func errorKind(err error) string {
 	switch {
 	case errors.Is(err, gofastcore.ErrPasswordRequired):
@@ -852,17 +952,31 @@ func (w *writer) writeFile(r result) error {
 	if err != nil {
 		return err
 	}
-	// Names that differ only in case are one file on Windows and macOS:
-	// there, the second gets a number.
-	for i := 2; w.paths[pathKey(p)]; i++ {
-		q := strings.TrimSuffix(p, extensions[w.c.format]) + fmt.Sprintf("~%d", i) + extensions[w.c.format]
-		if !w.paths[pathKey(q)] {
-			fmt.Fprintf(w.stderr, "%s: written to %s, as another document's file has the same name but for case\n", r.display, q)
-			p = q
-			break
-		}
+	// Why the file is not the one the document's name gives, if it is
+	// not: said once the file is written.
+	var why []string
+	if shortened(r.rel) {
+		why = append(why, fmt.Sprintf("its name is longer than a file's may be (%d bytes are kept of each name, with a mark of the whole)", maxElement))
 	}
-	w.paths[pathKey(p)] = true
+	// Two documents may come to one file: the same name under two
+	// directories given, one archive given twice, a member's name twice
+	// in an archive; and names that differ only in case are one file on
+	// Windows and macOS. The second gets a number.
+	if first, taken := w.paths[pathKey(p)]; taken {
+		same := "another document's file has the same name"
+		if first != p {
+			same += " but for case"
+		}
+		for i := 2; ; i++ {
+			q := strings.TrimSuffix(p, extensions[w.c.format]) + fmt.Sprintf("~%d", i) + extensions[w.c.format]
+			if _, taken := w.paths[pathKey(q)]; !taken {
+				p = q
+				break
+			}
+		}
+		why = append(why, same)
+	}
+	w.paths[pathKey(p)] = p
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
@@ -878,13 +992,47 @@ func (w *writer) writeFile(r result) error {
 	if e := f.Close(); err == nil {
 		err = e
 	}
+	if err == nil && len(why) > 0 {
+		fmt.Fprintf(w.stderr, "%s: written to %s, as %s\n", r.display, p, strings.Join(why, ", and "))
+	}
 	return err
+}
+
+// maxElement is the longest name, in bytes, that outputPath gives a
+// directory or a file before the extension: file systems take 255 bytes
+// (or 255 UTF-16 units) for a name, and the extension and a number
+// ("~2") come after it. A zip member's name may be 65,535 bytes.
+const maxElement = 200
+
+// shortened reports whether outputPath shortens an element of rel.
+func shortened(rel string) bool {
+	for _, el := range strings.Split(filepath.ToSlash(rel), "/") {
+		if len(el) > maxElement {
+			return true
+		}
+	}
+	return false
+}
+
+// shorten cuts a name longer than maxElement bytes to that length: its
+// start, cut between characters, then "~" and the CRC-32 of the whole
+// name in hexadecimal, so that two long names with one start stay two
+// files.
+func shorten(el string) string {
+	if len(el) <= maxElement {
+		return el
+	}
+	cut := maxElement - 9
+	for cut > 0 && !utf8.RuneStart(el[cut]) {
+		cut--
+	}
+	return fmt.Sprintf("%s~%08x", el[:cut], crc32.ChecksumIEEE([]byte(el)))
 }
 
 // outputPath is the file a document whose path under -dir is rel is
 // written to: inside dir whatever rel says, with names every system can
 // create (no characters Windows forbids, no trailing dot or space, no
-// device name such as CON or NUL).
+// device name such as CON or NUL, no name longer than maxElement bytes).
 func outputPath(dir, rel, ext string) (string, error) {
 	var parts []string
 	for _, el := range strings.Split(filepath.ToSlash(rel), "/") {
@@ -906,7 +1054,7 @@ func outputPath(dir, rel, ext string) (string, error) {
 		if reserved(el) {
 			el = "_" + el
 		}
-		parts = append(parts, el)
+		parts = append(parts, shorten(el))
 	}
 	if len(parts) == 0 {
 		parts = []string{"document"}
@@ -958,8 +1106,15 @@ func (w *writer) close() error {
 		}
 	}
 	if w.file != nil {
+		// Nothing written (every input failed, or none gave a document):
+		// no empty file is left where there was none.
+		info, serr := w.file.Stat()
+		empty := w.created && w.documents == 0 && serr == nil && info.Size() == 0
 		if err := w.file.Close(); err != nil && w.err == nil {
 			w.err = err
+		}
+		if empty {
+			os.Remove(w.c.output)
 		}
 	}
 	return w.err
