@@ -500,11 +500,14 @@ func (b bytesReaderAt) ReadAt(p []byte, off int64) (int, error) {
 }
 
 // memberPath cleans a member's name: slash-separated, without a leading
-// slash or drive, "." and empty elements, and control characters. A name
-// with a ".." element, or nothing left, is not a path inside the archive.
+// slash or drive (a letter and a colon before a slash or backslash:
+// "C:/"), "." and empty elements, and control characters. A colon
+// anywhere else is part of the name ("1:30 notes.txt"). A name with a
+// ".." element, or nothing left, is not a path inside the archive.
 func memberPath(name string) (string, bool) {
 	name = cleanName(strings.ReplaceAll(name, `\`, "/"))
-	if len(name) >= 2 && name[1] == ':' {
+	if len(name) >= 3 && name[1] == ':' && name[2] == '/' &&
+		(name[0] >= 'A' && name[0] <= 'Z' || name[0] >= 'a' && name[0] <= 'z') {
 		name = name[2:]
 	}
 	var out []string

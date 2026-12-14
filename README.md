@@ -144,7 +144,7 @@ A file read from an archive gives the same document as the file read on its own,
 
 A tar hard link to a member before it is another name for that member, read under its own name: it is noted on standard error, not counted as a failure. A hard link to a file not in the archive is a member not read. Directories, symbolic links and devices are skipped silently.
 
-A member's name is cleaned: no leading `/` or drive letter, and no `.` element or control character.
+A member's name is cleaned: no leading `/` or drive (a letter and a colon before a slash or backslash, `C:\`), and no `.` element or control character. A colon anywhere else is part of the name: `1:30 notes.txt` keeps it.
 
 **Bounds**, against archives built to exhaust memory or time:
 
