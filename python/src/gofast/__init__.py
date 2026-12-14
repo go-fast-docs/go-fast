@@ -127,6 +127,9 @@ def _error(path: str | None, err: dict[str, str], stderr: str = "") -> ExtractEr
 class Result:
     """One line of what ``extract_many`` read.
 
+    ``path`` is the path given, or a member's path under its archive's
+    (a path that is not valid UTF-8 has U+FFFD for each byte that is
+    not, so it cannot be matched to the path given byte for byte).
     ``document`` is the document: a dict for JSON, a string for Markdown
     and text. ``error`` is set for a file, or a member of an archive,
     that could not be read. ``skipped`` (a reason) is set for what gave
@@ -248,6 +251,10 @@ def extract(path: StrPath, *, format: Format = "json", password: str | None = No
     ``ExtractError`` (a subclass saying why) if it cannot be read, and
     ``ValueError`` for a path that gives several documents (a directory,
     an archive): read those with ``extract_many``.
+
+    The path ``"-"`` is not a file's name here, as it is not for the
+    command, which reads its standard input for it (empty, in this
+    package): give a file of that name as ``"./-"``.
 
     ``password`` opens an encrypted file; it is passed to the command in
     its environment, never on its command line. The other options are

@@ -27,4 +27,6 @@ The package is `go-fast-docs` on PyPI, as `go-fast` was too close to another pro
 
 **Options** are the command's flags by name: `spans=True` (styling and links within the text), `cells=True` (what the cells of a spreadsheet hold besides what they show: formulas, types and stored values), `images="none"`, `"meta"` or `"data"`, `loc_markers=True` (places in Markdown and text, for chunking), the limits (`max_text_bytes=...`), and others: see `gofast -h`. `password=` opens an encrypted file; it reaches the command through its environment, not its command line, where other users of the machine could read it.
 
+A path is given to the command as it is; `"-"` alone is the command's name for its standard input, which this package leaves empty, so a file named `-` is given as `"./-"`.
+
 The source, the command's documentation and the changelog are at [go-fast-docs/go-fast](https://github.com/go-fast-docs/go-fast). The package's version is the version of the command it carries.

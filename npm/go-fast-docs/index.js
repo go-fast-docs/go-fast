@@ -189,7 +189,9 @@ function runOne(cmd, input, opts, what) {
  * "json" (go-fast-core's model), a string for "markdown" and "text".
  * Rejects with an ExtractError (a subclass naming why) if it cannot be
  * read, and a RangeError for a path that gives several documents (a
- * directory, an archive): read those with extractMany.
+ * directory, an archive): read those with extractMany. The path "-" is
+ * not a file's name here, as it is not for the command (its standard
+ * input, empty in this package): give a file of that name as "./-".
  */
 async function extract(file, opts = {}) {
   const cmd = command(opts, 1);

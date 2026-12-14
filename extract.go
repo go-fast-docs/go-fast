@@ -27,7 +27,10 @@ type Extractor struct {
 	MaxMemberBytes int64
 	// MaxArchiveBytes bounds the bytes decompressed from one archive and
 	// the archives inside it. Zero means DefaultMaxArchiveBytes;
-	// negative, no bound.
+	// negative, no bound. For an archive read as one document (Extract,
+	// or an archive embedded in a document) it is the default of
+	// Limits.MaxDecodedBytes, which bounds the archive in its place when
+	// the caller sets it.
 	MaxArchiveBytes int64
 	// MaxArchiveMembers bounds the members of an archive that is read as
 	// one document (Extract, or an archive embedded in a document): those
@@ -175,8 +178,13 @@ func (e *Extractor) archiveDocument(ctx context.Context, format string, r io.Rea
 	if opts == nil {
 		opts = &gofastcore.Options{}
 	}
-	ctx, decode := gofastcore.WithDecodeBudget(ctx, opts.Limits, gofastcore.ResolveLimit(e.MaxArchiveBytes, DefaultMaxArchiveBytes))
+	maxArchive := gofastcore.ResolveLimit(e.MaxArchiveBytes, DefaultMaxArchiveBytes)
+	ctx, decode := gofastcore.WithDecodeBudget(ctx, opts.Limits, maxArchive)
 	defer decode.Close()
+	// Which bound the budget is: this package's on an archive, when the
+	// caller sets no Limits.MaxDecodedBytes and no document the archive
+	// is embedded in has less left; else core's on decoded bytes.
+	byArchive := opts.Limits.MaxDecodedBytes == 0 && decode.Left() == maxArchive
 	doc := gofastcore.New(format)
 	doc.Source = gofastcore.Source{Format: format, Name: opts.Name, MIME: archiveMIME[format], Size: size}
 	maxMembers := int(gofastcore.ResolveLimit(int64(e.MaxArchiveMembers), DefaultMaxArchiveMembers))
@@ -227,6 +235,9 @@ func (e *Extractor) archiveDocument(ctx context.Context, format string, r io.Rea
 	})
 	decode.Settle(max(w.left, 0))
 	switch {
+	case errors.Is(err, errBudget) && byArchive:
+		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
+			fmt.Sprintf("the bound on bytes decompressed from an archive and the archives in it (Extractor.MaxArchiveBytes, %d bytes) was reached; the rest of the archive was not read", maxArchive))
 	case errors.Is(err, errBudget):
 		doc.Warn(gofastcore.SeverityError, gofastcore.WarnLimitExceeded,
 			gofastcore.DecodeLimitMessage("the rest of the archive was not read"))

@@ -169,7 +169,8 @@ const sniffBytes = 4096
 //     tells them; otherwise Office if it has [Content_Types].xml, or a
 //     package relationship to a Visio document (some programs write
 //     Visio drawings with no [Content_Types].xml), OpenDocument or EPUB
-//     if its mimetype member says so, and otherwise an archive;
+//     if its mimetype member, the first in the archive, says so, and
+//     otherwise an archive;
 //   - gzip and tar (ustar) are archives;
 //   - "{\rtf" is RTF;
 //   - an OLE compound file is go-fast-msbin's when its directory holds

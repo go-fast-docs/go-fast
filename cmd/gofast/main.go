@@ -24,9 +24,11 @@
 // message) are read by whichever library reads their format, and come
 // with the document that holds them.
 //
-// With one input that is not an archive the JSON is indented; otherwise
-// each document is one line (JSON Lines), in the order of the inputs and
-// of the members in each archive, whatever order the workers finish in.
+// When the inputs come to one file that is not an archive (one file
+// named, or a directory that holds one), the JSON is indented; otherwise,
+// and for standard input, each document is one line (JSON Lines), in the
+// order of the inputs and of the members in each archive, whatever order
+// the workers finish in.
 // -dir writes each document to a file of its own instead, in a tree
 // that mirrors the inputs. Only documents go to standard output:
 // everything said about them goes to standard error, and the exit status
@@ -41,6 +43,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"io/fs"
 	"math"
@@ -55,6 +58,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-fast-docs/go-fast"
 	gofastcore "github.com/go-fast-docs/go-fast-core"
@@ -107,7 +111,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		maxDepth    = flags.Int("max-depth", 0, "how deeply archives inside archives, and embedded documents, are followed (0: the default, 4)")
 		maxMember   = flags.Int64("max-member-bytes", 0, "bytes of one archive member decompressed (0: the default, 1 GiB; -1: no limit)")
 		maxArchive  = flags.Int64("max-archive-bytes", 0, "bytes decompressed from one archive and the archives in it (0: the default, 64 GiB; -1: no limit)")
-		maxMemory   = flags.Int64("max-memory-bytes", 0, "bytes of decompressed archive members held at once by all the workers together (0: the default, 4 GiB); one member larger than it is still read, alone")
+		maxMemory   = flags.Int64("max-memory-bytes", 0, "bytes of decompressed archive members held at once by all the workers together (0: the default, 4 GiB; -1: no limit); one member larger than it is still read, alone")
 		xmlAttrs    = flags.Bool("xml-attributes", true, "in XML read generically (no profile fits), make each attribute a note; -xml-attributes=false leaves them out, for data-style XML")
 		envelope    = flags.Bool("envelope", false, "for programs: write a JSON line for each document and each failure, in order, naming the path given: {\"path\":...,\"document\":{...}} (with -format markdown or text, \"markdown\" or \"text\" and a string), {\"path\":...,\"error\":{\"kind\":...,\"message\":...}}, or {\"path\":...,\"skipped\":...} for what gave no document and is not a failure (an archive member no library reads, a tar hard link to a member read under its own name, a directory with no file of a known format); messages still go to standard error")
 		quiet       = flags.Bool("quiet", false, "say nothing about files that were read or skipped; failures are still reported, and a directory with no file of a known format is still named")
@@ -321,12 +325,23 @@ func (c *config) process(ctx context.Context, inputs []input, stdin io.Reader, s
 	defer cancel()
 	start := time.Now()
 
-	// One input that is not an archive: its JSON is indented.
+	// One file that is not an archive, and not standard input: its JSON
+	// is indented.
 	single := len(inputs) == 1 && !inputs[0].std && inputs[0].note == "" && c.dir == ""
 	if single {
 		if k, ok := kindOfFile(inputs[0].path); !ok || k.IsArchive() {
 			single = false
 		}
+	}
+
+	// The output is opened before anything is read: a file that cannot
+	// be written (-o in a directory that does not exist) ends the run
+	// here, not after every input was read for nothing.
+	w := newWriter(c, stdout, stderr, single)
+	defer w.close()
+	if w.err != nil {
+		fmt.Fprintf(stderr, "gofast: writing: %v\n", w.err)
+		return 1
 	}
 
 	window := make(chan struct{}, 4*c.jobs) // tasks between the producer and the writer
@@ -351,8 +366,6 @@ func (c *config) process(ctx context.Context, inputs []input, stdin io.Reader, s
 		close(results)
 	}()
 
-	w := newWriter(c, stdout, stderr, single)
-	defer w.close()
 	pending := map[int]result{}
 	next := 0
 	for r := range results {
@@ -669,7 +682,7 @@ type writer struct {
 	failures  int
 	skipped   int // notes: what gave no document and is not a failure
 	status    int
-	paths     map[string]bool // files written under -dir
+	paths     map[string]string // files written under -dir: by pathKey, the path as written
 	closed    bool
 	err       error
 	jsonOpts  *gofastcore.JSONOptions // indented for one input, else (or with -children=separate) one line per document
@@ -677,7 +690,7 @@ type writer struct {
 }
 
 func newWriter(c *config, stdout, stderr io.Writer, single bool) *writer {
-	w := &writer{c: c, stderr: stderr, single: single, paths: map[string]bool{}}
+	w := &writer{c: c, stderr: stderr, single: single, paths: map[string]string{}}
 	if single && !c.separate && !c.envelope {
 		w.jsonOpts = &gofastcore.JSONOptions{Indent: "  "}
 	}
@@ -925,17 +938,31 @@ func (w *writer) writeFile(r result) error {
 	if err != nil {
 		return err
 	}
-	// Names that differ only in case are one file on Windows and macOS:
-	// there, the second gets a number.
-	for i := 2; w.paths[pathKey(p)]; i++ {
-		q := strings.TrimSuffix(p, extensions[w.c.format]) + fmt.Sprintf("~%d", i) + extensions[w.c.format]
-		if !w.paths[pathKey(q)] {
-			fmt.Fprintf(w.stderr, "%s: written to %s, as another document's file has the same name but for case\n", r.display, q)
-			p = q
-			break
-		}
+	// Why the file is not the one the document's name gives, if it is
+	// not: said once the file is written.
+	var why []string
+	if shortened(r.rel) {
+		why = append(why, fmt.Sprintf("its name is longer than a file's may be (%d bytes are kept of each name, with a mark of the whole)", maxElement))
 	}
-	w.paths[pathKey(p)] = true
+	// Two documents may come to one file: the same name under two
+	// directories given, one archive given twice, a member's name twice
+	// in an archive; and names that differ only in case are one file on
+	// Windows and macOS. The second gets a number.
+	if first, taken := w.paths[pathKey(p)]; taken {
+		same := "another document's file has the same name"
+		if first != p {
+			same += " but for case"
+		}
+		for i := 2; ; i++ {
+			q := strings.TrimSuffix(p, extensions[w.c.format]) + fmt.Sprintf("~%d", i) + extensions[w.c.format]
+			if _, taken := w.paths[pathKey(q)]; !taken {
+				p = q
+				break
+			}
+		}
+		why = append(why, same)
+	}
+	w.paths[pathKey(p)] = p
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
@@ -951,13 +978,47 @@ func (w *writer) writeFile(r result) error {
 	if e := f.Close(); err == nil {
 		err = e
 	}
+	if err == nil && len(why) > 0 {
+		fmt.Fprintf(w.stderr, "%s: written to %s, as %s\n", r.display, p, strings.Join(why, ", and "))
+	}
 	return err
+}
+
+// maxElement is the longest name, in bytes, that outputPath gives a
+// directory or a file before the extension: file systems take 255 bytes
+// (or 255 UTF-16 units) for a name, and the extension and a number
+// ("~2") come after it. A zip member's name may be 65,535 bytes.
+const maxElement = 200
+
+// shortened reports whether outputPath shortens an element of rel.
+func shortened(rel string) bool {
+	for _, el := range strings.Split(filepath.ToSlash(rel), "/") {
+		if len(el) > maxElement {
+			return true
+		}
+	}
+	return false
+}
+
+// shorten cuts a name longer than maxElement bytes to that length: its
+// start, cut between characters, then "~" and the CRC-32 of the whole
+// name in hexadecimal, so that two long names with one start stay two
+// files.
+func shorten(el string) string {
+	if len(el) <= maxElement {
+		return el
+	}
+	cut := maxElement - 9
+	for cut > 0 && !utf8.RuneStart(el[cut]) {
+		cut--
+	}
+	return fmt.Sprintf("%s~%08x", el[:cut], crc32.ChecksumIEEE([]byte(el)))
 }
 
 // outputPath is the file a document whose path under -dir is rel is
 // written to: inside dir whatever rel says, with names every system can
 // create (no characters Windows forbids, no trailing dot or space, no
-// device name such as CON or NUL).
+// device name such as CON or NUL, no name longer than maxElement bytes).
 func outputPath(dir, rel, ext string) (string, error) {
 	var parts []string
 	for _, el := range strings.Split(filepath.ToSlash(rel), "/") {
@@ -979,7 +1040,7 @@ func outputPath(dir, rel, ext string) (string, error) {
 		if reserved(el) {
 			el = "_" + el
 		}
-		parts = append(parts, el)
+		parts = append(parts, shorten(el))
 	}
 	if len(parts) == 0 {
 		parts = []string{"document"}
