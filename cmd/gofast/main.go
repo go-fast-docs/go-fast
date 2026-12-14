@@ -336,7 +336,8 @@ func (c *config) process(ctx context.Context, inputs []input, stdin io.Reader, s
 
 	// The output is opened before anything is read: a file that cannot
 	// be written (-o in a directory that does not exist) ends the run
-	// here, not after every input was read for nothing.
+	// here, not after every input was read for nothing. A file made
+	// here that nothing is written to is removed at the end.
 	w := newWriter(c, stdout, stderr, single)
 	defer w.close()
 	if w.err != nil {
@@ -509,9 +510,15 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 				return nil
 			},
 			func(s gofast.Skipped) {
-				t := task{display: in.path + "/" + s.Path, err: &notRead{reason: s.Reason, kind: s.Err}}
+				// What was assumed of its name is said with the reason:
+				// there is no document to carry the warning.
+				reason := s.Reason
+				if s.Repaired != "" {
+					reason += " (" + s.Repaired + ")"
+				}
+				t := task{display: in.path + "/" + s.Path, err: &notRead{reason: reason, kind: s.Err}}
 				if s.Note {
-					t.err, t.note = nil, s.Reason
+					t.err, t.note = nil, reason
 				}
 				send(t)
 			})
@@ -684,6 +691,7 @@ type writer struct {
 	status    int
 	paths     map[string]string // files written under -dir: by pathKey, the path as written
 	closed    bool
+	created   bool // the -o file did not exist before this run
 	err       error
 	jsonOpts  *gofastcore.JSONOptions // indented for one input, else (or with -children=separate) one line per document
 	buf       []byte                  // the JSON of a document; see jsonBufferLimit
@@ -697,7 +705,13 @@ func newWriter(c *config, stdout, stderr io.Writer, single bool) *writer {
 	switch {
 	case c.dir != "":
 	case c.output != "":
-		f, err := os.Create(c.output)
+		// Whether the file is this run's own: one that it made and
+		// wrote no document to is removed when the run ends (close).
+		f, err := os.OpenFile(c.output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		w.created = err == nil
+		if errors.Is(err, fs.ErrExist) {
+			f, err = os.Create(c.output)
+		}
 		if err != nil {
 			w.err = err
 			return w
@@ -1092,8 +1106,15 @@ func (w *writer) close() error {
 		}
 	}
 	if w.file != nil {
+		// Nothing written (every input failed, or none gave a document):
+		// no empty file is left where there was none.
+		info, serr := w.file.Stat()
+		empty := w.created && w.documents == 0 && serr == nil && info.Size() == 0
 		if err := w.file.Close(); err != nil && w.err == nil {
 			w.err = err
+		}
+		if empty {
+			os.Remove(w.c.output)
 		}
 	}
 	return w.err

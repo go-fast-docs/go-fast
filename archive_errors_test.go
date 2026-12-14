@@ -15,7 +15,7 @@ import (
 // the errors of go-fast-core that name their kind, as a library's do: a
 // bound gofastcore.ErrLimitExceeded, a damaged archive or member
 // gofastcore.ErrMalformed, an encrypted member
-// gofastcore.ErrPasswordRequired.
+// gofastcore.ErrUnsupported (no password opens it).
 func TestArchiveErrorsWrapCore(t *testing.T) {
 	if !errors.Is(ErrLimit, gofastcore.ErrLimitExceeded) || !errors.Is(ErrArchive, gofastcore.ErrMalformed) {
 		t.Errorf("ErrLimit %v, ErrArchive %v", ErrLimit, ErrArchive)
@@ -44,7 +44,7 @@ func TestArchiveErrorsWrapCore(t *testing.T) {
 		opts WalkOptions
 		want error
 	}{
-		{"an encrypted member", &Extractor{}, eb.Bytes(), WalkOptions{}, gofastcore.ErrPasswordRequired},
+		{"an encrypted member", &Extractor{}, eb.Bytes(), WalkOptions{}, gofastcore.ErrUnsupported},
 		{"a member past the bound on one", &Extractor{MaxMemberBytes: 100}, three, WalkOptions{}, gofastcore.ErrLimitExceeded},
 		{"an archive nested too deep", &Extractor{}, nested, WalkOptions{MaxDepth: 1}, gofastcore.ErrLimitExceeded},
 		{"a damaged archive inside", &Extractor{}, zipOf(t, file{name: "in.zip", body: "PK\x03\x04 not a zip archive"}), WalkOptions{}, gofastcore.ErrMalformed},

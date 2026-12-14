@@ -205,7 +205,7 @@ func TestWalkSkips(t *testing.T) {
 	w.Write([]byte("x"))
 	z.Close()
 	_, skipped, err = walkAll(t, &Extractor{}, Kind{LibArchive, "zip"}, "e.zip", b.Bytes(), WalkOptions{})
-	if err != nil || len(skipped) != 1 || skipped[0].Reason != "encrypted" {
+	if err != nil || len(skipped) != 1 || skipped[0].Reason != "encrypted: the encryption of zip members is not read" {
 		t.Errorf("encrypted: %+v %v", skipped, err)
 	}
 	// Damaged archives.

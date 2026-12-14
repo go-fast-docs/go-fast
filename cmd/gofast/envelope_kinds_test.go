@@ -29,7 +29,7 @@ func zipBytes(t *testing.T, files ...[2]string) []byte {
 
 // TestEnvelopeKindsOfArchives: what this command itself refuses is named
 // by kind as what a library refuses is: its bounds limit_exceeded, a
-// damaged archive malformed, an encrypted member password_required.
+// damaged archive malformed, an encrypted member unsupported (no password opens it).
 func TestEnvelopeKindsOfArchives(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name string, b []byte) string {
@@ -63,7 +63,7 @@ func TestEnvelopeKindsOfArchives(t *testing.T) {
 		{"the bound on standard input", strings.Repeat("a", 5000), []string{"-max-input-bytes", "100", "-"}, "-", "limit_exceeded"},
 		{"a zip cut short", "", []string{cut}, cut, "malformed"},
 		{"a zip that is not one", "", []string{notZip}, notZip, "malformed"},
-		{"an encrypted member", "", []string{enc}, enc + "/secret.txt", "password_required"},
+		{"an encrypted member", "", []string{enc}, enc + "/secret.txt", "unsupported"},
 	} {
 		out, errs, status := runCmd(t, c.stdin, append([]string{"-envelope", "-quiet"}, c.args...)...)
 		found := false

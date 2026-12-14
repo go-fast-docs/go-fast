@@ -62,8 +62,9 @@ func walkMembers(t *testing.T, k Kind, b []byte) (paths []string, repaired []str
 // TestMemberNamesNotUTF8: a member's name that is not UTF-8 (a zip
 // written in an OEM code page without the UTF-8 flag, a tar written in a
 // Latin-1 locale) is read from the zip's Unicode Path field when it has
-// one whose checksum matches, and otherwise as code page 437, which is
-// said on the member; no two names become one. A name that is valid
+// one whose checksum matches, and otherwise as code page 437 (a tar's as
+// windows-1252: TestTarNamesWindows1252), which is said on the member;
+// no two names become one. A name that is valid
 // UTF-8 is kept as it is, flag or no flag, whatever the comment.
 func TestMemberNamesNotUTF8(t *testing.T) {
 	// "Résumé de réunion.txt", "éèê.txt", "êèé.txt" and a directory
@@ -108,7 +109,7 @@ func TestMemberNamesNotUTF8(t *testing.T) {
 	tw.Close()
 	paths, repaired = walkMembers(t, Kind{LibArchive, "tar"}, tb.Bytes())
 	if len(paths) != 3 || paths[0] == paths[1] || strings.ContainsRune(paths[0]+paths[1], utf8.RuneError) ||
-		paths[0] != "ΘtΘ.txt" || paths[1] != "ΦtΘ.txt" || paths[2] != "ascii.txt" || repaired[0] == "" || repaired[1] == "" || repaired[2] != "" {
+		paths[0] != "été.txt" || paths[1] != "èté.txt" || paths[2] != "ascii.txt" || repaired[0] == "" || repaired[1] == "" || repaired[2] != "" {
 		t.Errorf("tar names %q, repaired %q", paths, repaired)
 	}
 
@@ -120,7 +121,7 @@ func TestMemberNamesNotUTF8(t *testing.T) {
 	for i, c := range doc.Children {
 		warned := false
 		for _, w := range c.Warnings {
-			if w.Code == gofastcore.WarnInputRepaired && w.Severity == gofastcore.SeverityWarning && w.Message == nameAssumed {
+			if w.Code == gofastcore.WarnInputRepaired && w.Severity == gofastcore.SeverityWarning && w.Message == nameAssumed("code page 437") {
 				warned = true
 			}
 		}

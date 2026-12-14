@@ -231,6 +231,9 @@ func (e *Extractor) archiveDocument(ctx context.Context, format string, r io.Rea
 			sev = gofastcore.SeverityInfo
 		}
 		child.Warn(sev, code, s.Reason)
+		if s.Repaired != "" {
+			child.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, s.Repaired)
+		}
 		doc.Children = append(doc.Children, member(child, s.Path))
 	})
 	decode.Settle(max(w.left, 0))

@@ -81,7 +81,7 @@ type Member struct {
 	Release func()
 	// Repaired, when not empty, says what was assumed or lost in reading
 	// the member: that its name is not UTF-8 and was read as code page
-	// 437, or that the gzip file it is the one file of is damaged and
+	// 437 (a zip member) or as windows-1252 (a tar member), or that the gzip file it is the one file of is damaged and
 	// these are the bytes decompressed before the damage. It is the
 	// message of the warning input.repaired that the member's document is
 	// to carry (the command and Extract add it).
@@ -103,11 +103,19 @@ type Skipped struct {
 	Note bool
 	// Err is the error of go-fast-core that says what kind of reason it
 	// is, for errors.Is: gofastcore.ErrLimitExceeded when Limit is set,
-	// gofastcore.ErrPasswordRequired for an encrypted member,
+	// gofastcore.ErrUnsupported for an encrypted member (no password
+	// opens it: the encryption of zip members is not read),
 	// gofastcore.ErrMalformed for a damaged one (or a damaged archive
 	// inside the archive). It is nil for any other reason, and for a Note.
 	Err error
+	// Repaired, when not empty, says what was assumed of the member's
+	// name, which is not UTF-8, to give Path: what Member.Repaired says
+	// of a member that is read.
+	Repaired string
 }
+
+// encryptedMember is Skipped.Reason for an encrypted zip member.
+const encryptedMember = "encrypted: the encryption of zip members is not read"
 
 // ErrArchive wraps an archive that cannot be read at all, or is damaged
 // from some member on. It wraps gofastcore.ErrMalformed.
@@ -193,14 +201,22 @@ func (w *archiveWalker) walkZip(r io.ReaderAt, size int64, fn func(Member) error
 		if f.FileInfo().IsDir() || mode&^0o777 != 0 && !mode.IsRegular() {
 			continue
 		}
-		raw, assumed := memberName(f.Name, f.Extra)
+		raw, assumed := zipName(f.Name, f.Extra)
+		// A member left out says what was assumed of its name, as one
+		// that is read does.
+		skip := func(s Skipped) {
+			s.Repaired = assumed
+			skip(s)
+		}
 		name, ok := memberPath(raw)
 		if !ok {
 			skip(Skipped{Path: cleanName(raw), Reason: "its name is not a path inside the archive"})
 			continue
 		}
 		if f.Flags&1 != 0 {
-			skip(Skipped{Path: name, Reason: "encrypted", Err: gofastcore.ErrPasswordRequired})
+			// No password opens it here: the encryption of zip members
+			// is not read, as go-fast-ooxml says of a package's.
+			skip(Skipped{Path: name, Reason: encryptedMember, Err: gofastcore.ErrUnsupported})
 			continue
 		}
 		var m Member
@@ -332,12 +348,14 @@ func (w *archiveWalker) walkTar(src io.Reader, inPlace bool, fn func(Member) err
 			}
 			return fmt.Errorf("gofast: tar: %v: %w", err, ErrArchive)
 		}
-		// A tar has no Unicode form of a name beside it (a PAX record
-		// is UTF-8 already).
-		rawName, assumed := memberName(h.Name, nil)
+		rawName, assumed := tarName(h.Name)
+		skip := func(s Skipped) {
+			s.Repaired = assumed
+			skip(s)
+		}
 		if h.Typeflag == tar.TypeLink {
 			if name, ok := memberPath(rawName); ok {
-				linkName, _ := memberName(h.Linkname, nil)
+				linkName, _ := tarName(h.Linkname)
 				target, _ := memberPath(linkName)
 				if seen[target] {
 					skip(Skipped{Path: name, Reason: fmt.Sprintf("a hard link to %s, which is read under that name", target), Note: true})
@@ -712,28 +730,35 @@ func memberPath(name string) (string, bool) {
 	return strings.Join(out, "/"), true
 }
 
-// nameAssumed is Member.Repaired for a name read as code page 437.
-const nameAssumed = "its name in the archive is not UTF-8 and its encoding is not stated; " +
-	"it was read as code page 437, which may not be the encoding it was written in"
+// nameAssumed is Member.Repaired, and Skipped.Repaired, for a name that
+// is not UTF-8 and was read as the encoding named: "code page 437" for a
+// zip member, "windows-1252" for a tar member.
+func nameAssumed(encoding string) string {
+	return "its name in the archive is not UTF-8 and its encoding is not stated; " +
+		"it was read as " + encoding + ", which may not be the encoding it was written in"
+}
+
+// nameEscaped is added to nameAssumed for a tar member's name with bytes
+// that windows-1252 gives no character.
+const nameEscaped = "; the bytes that windows-1252 gives no character (0x81, 0x8D, 0x8F, 0x90, 0x9D) are written as %81, %8D, %8F, %90, %9D"
 
 // unicodePathID is the Info-ZIP Unicode Path extra field of a zip
 // member: a version byte (1), the CRC-32 of the name in the header, and
 // the name in UTF-8.
 const unicodePathID = 0x7075
 
-// memberName is a member's name as text. A name that is valid UTF-8 is
+// zipName is a zip member's name as text. A name that is valid UTF-8 is
 // itself, whether the archive flags it as UTF-8 or not (macOS writes
 // UTF-8 names without the flag). One that is not (a zip written in the
-// writer's OEM code page, a tar written in a Latin-1 locale) is the
-// name its Unicode Path field gives (extra: a zip member's extra
-// fields), when there is one and its checksum is that of the name; and
-// otherwise the name read as code page 437, which the zip format gives
-// for a name without the UTF-8 flag. That reading keeps every byte apart
-// (each has its own character), so no two names become one; but it is a
-// guess (the same bytes are other letters in code page 850 for some
-// capitals, and in Latin-1 throughout), and assumed is then the message
+// writer's OEM code page) is the name its Unicode Path field gives
+// (extra: the member's extra fields), when there is one and its checksum
+// is that of the name; and otherwise the name read as code page 437,
+// which the zip format gives for a name without the UTF-8 flag. That
+// reading gives every byte from 0x80 a character of its own, so no two
+// names become one; but it is a guess (the same bytes are other letters
+// in code page 850 for some capitals), and assumed is then the message
 // that says so, for Member.Repaired.
-func memberName(raw string, extra []byte) (name, assumed string) {
+func zipName(raw string, extra []byte) (name, assumed string) {
 	if utf8.ValidString(raw) {
 		return raw, ""
 	}
@@ -752,7 +777,52 @@ func memberName(raw string, extra []byte) (name, assumed string) {
 		}
 	}
 	s, _ := charset.DecodeCodePage(437, []byte(raw))
-	return s, nameAssumed
+	return s, nameAssumed("code page 437")
+}
+
+// tarName is a tar member's name, or the name it links to, as text. A
+// name that is valid UTF-8 is itself (a PAX record is UTF-8 already).
+// One that is not was written on a system whose locale was not UTF-8,
+// and a tar says nothing of it: it is read as windows-1252, which is
+// Latin-1 (ISO 8859-1) for every letter of it, the usual such locale;
+// code page 437 is the zip format's rule, not a tar's. assumed is then
+// the message that says so, for Member.Repaired.
+//
+// Windows-1252 gives five bytes no character; go-fast-core's decoder
+// makes of each the control character of its value, which a member's
+// path does not keep (memberPath), so that two names apart only by such
+// bytes would become one. Each is written "%" and its two hexadecimal
+// digits instead, and assumed says that too: every byte from 0x80 then
+// has its own text, and no two names become one.
+func tarName(raw string) (name, assumed string) {
+	if utf8.ValidString(raw) {
+		return raw, ""
+	}
+	var sb strings.Builder
+	escaped := false
+	for start := 0; start <= len(raw); {
+		end := start
+		for end < len(raw) && !undefined1252(raw[end]) {
+			end++
+		}
+		s, _ := charset.DecodeCodePage(1252, []byte(raw[start:end]))
+		sb.WriteString(s)
+		if end < len(raw) {
+			fmt.Fprintf(&sb, "%%%02X", raw[end])
+			escaped = true
+		}
+		start = end + 1
+	}
+	assumed = nameAssumed("windows-1252")
+	if escaped {
+		assumed += nameEscaped
+	}
+	return sb.String(), assumed
+}
+
+// undefined1252 reports whether windows-1252 gives the byte no character.
+func undefined1252(c byte) bool {
+	return c == 0x81 || c == 0x8D || c == 0x8F || c == 0x90 || c == 0x9D
 }
 
 // cleanName makes a name valid UTF-8 without control characters.
