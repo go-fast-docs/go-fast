@@ -67,6 +67,13 @@ test('password', async () => {
   assert.equal(doc.source.format, 'xlsx');
 });
 
+test('password for bytes', async () => {
+  // An encrypted file given as bytes is told by them, and opened.
+  const data = fs.readFileSync(ENCRYPTED);
+  await assert.rejects(gofast.extractBytes(data), gofast.PasswordRequiredError);
+  assert.equal((await gofast.extractBytes(data, { password: 's3cret' })).source.format, 'xlsx');
+});
+
 test('the password is not on the command line', () => {
   const { args, env } = gofast._command({ password: 's3cret' }, 1);
   assert.ok(!args.includes('s3cret'));

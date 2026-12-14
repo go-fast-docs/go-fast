@@ -68,6 +68,14 @@ def test_password() -> None:
     assert doc["source"]["format"] == "xlsx"
 
 
+def test_password_for_bytes() -> None:
+    # An encrypted file given as bytes is told by them, and opened.
+    data = ENCRYPTED.read_bytes()
+    with pytest.raises(gofast.PasswordRequired):
+        gofast.extract_bytes(data)
+    assert gofast.extract_bytes(data, password="s3cret")["source"]["format"] == "xlsx"
+
+
 def test_password_not_on_command_line() -> None:
     args, env = gofast._command("json", 1, "s3cret", {})
     assert "s3cret" not in args
