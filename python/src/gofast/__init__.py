@@ -252,6 +252,12 @@ def extract(path: StrPath, *, format: Format = "json", password: str | None = No
     ``ValueError`` for a path that gives several documents (a directory,
     an archive): read those with ``extract_many``.
 
+    Two things are not failures of reading and are raised as Python
+    gives them: ``subprocess.TimeoutExpired`` when ``timeout`` (seconds)
+    passes, the command having been stopped; and ``FileNotFoundError``
+    or ``PermissionError`` (an ``OSError``) when the command cannot be
+    started. ``TypeError`` is raised for an option that does not exist.
+
     The path ``"-"`` is not a file's name here, as it is not for the
     command, which reads its standard input for it (empty, in this
     package): give a file of that name as ``"./-"``.
@@ -276,7 +282,10 @@ def extract_bytes(data: bytes, *, format: Format = "json", password: str | None 
                   timeout: float | None = None, **options: Any) -> Any:
     """Read one document from its bytes; its format is told from them.
 
-    As ``extract``; the document's ``source.name`` is ``"-"``.
+    As ``extract``, with the same exceptions; the document's
+    ``source.name`` is ``"-"``. Data the command refuses before it has
+    read all of it (larger than ``max_input_bytes``) raises the
+    ``ExtractError`` that says why (``LimitExceeded``).
     """
     args, env = _command(format, 1, password, options)
     return _one(args + ["-"], env, format, bytes(data), timeout, "the data")
@@ -293,7 +302,11 @@ def extract_many(paths: Iterable[StrPath], *, format: Format = "json", workers: 
     at once (the command's default: the number of processors). The other
     arguments are as for ``extract``.
 
-    Stopping early (leaving the loop) stops the command.
+    Stopping early (leaving the loop) stops the command. There is no
+    ``timeout`` here. ``FileNotFoundError`` or ``PermissionError`` is
+    raised, at the first result asked for, when the command cannot be
+    started, and an ``ExtractError`` at the end when the command itself
+    failed.
     """
     names = [os.fspath(p) for p in paths]
     if not names:

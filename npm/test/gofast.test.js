@@ -135,6 +135,70 @@ test('a directory with nothing to read is skipped', async () => {
   });
 });
 
+// The cases below ended the caller's process with an error no try/catch
+// could see: now each is a rejection, or an error thrown in the loop.
+
+test('extractBytes rejects when the command refuses large input early', async () => {
+  // More than a pipe holds (64 KiB), and over the bound: the command
+  // stops reading, and the rest of the write fails with EPIPE.
+  const big = Buffer.alloc(8 << 20, 'a');
+  await assert.rejects(gofast.extractBytes(big, { maxInputBytes: 1000 }), (e) => {
+    assert.ok(e instanceof gofast.LimitExceededError, `${e.name}: ${e.message}`);
+    assert.equal(e.kind, 'limit_exceeded');
+    return true;
+  });
+  // An option's value the command refuses, before it reads anything.
+  await assert.rejects(gofast.extractBytes(big, { images: 'bogus' }), (e) => {
+    assert.ok(e instanceof gofast.ExtractError, `${e.name}: ${e.message}`);
+    assert.match(e.message, /-images/);
+    return true;
+  });
+});
+
+test('extractBytes rejects when the signal aborts', async () => {
+  const big = Buffer.alloc(32 << 20, 'a');
+  // Aborted while the command runs: it has only begun to read the input.
+  const running = new AbortController();
+  const p = gofast.extractBytes(big, { signal: running.signal });
+  running.abort();
+  await assert.rejects(p, { name: 'AbortError' });
+  // Aborted before the call.
+  await assert.rejects(gofast.extractBytes(big, { signal: AbortSignal.abort() }), { name: 'AbortError' });
+  await assert.rejects(gofast.extract(ENCRYPTED, { signal: AbortSignal.abort() }), { name: 'AbortError' });
+});
+
+test('extractMany throws in the loop when the signal aborts', async () => {
+  const d = tmp();
+  for (let i = 0; i < 200; i++) fs.writeFileSync(path.join(d, `${String(i).padStart(3, '0')}.txt`), `File ${i}.\n`);
+  // Aborted while the command runs: it has just been started.
+  const running = new AbortController();
+  const it = gofast.extractMany([d], { workers: 1, signal: running.signal });
+  const first = it.next();
+  running.abort();
+  await assert.rejects(first, { name: 'AbortError' });
+  // Aborted before the call.
+  await assert.rejects((async () => {
+    for await (const r of gofast.extractMany([d], { signal: AbortSignal.abort() })) assert.ok(r.path);
+  })(), { name: 'AbortError' });
+});
+
+test('a command that cannot be started', async () => {
+  const saved = process.env.GOFAST_BINARY;
+  process.env.GOFAST_BINARY = path.join(tmp(), 'no-such-gofast');
+  try {
+    const d = tmp();
+    fs.writeFileSync(path.join(d, 'a.txt'), 'A.\n');
+    await assert.rejects(gofast.extract(path.join(d, 'a.txt')), { code: 'ENOENT' });
+    await assert.rejects(gofast.extractBytes(Buffer.alloc(1 << 20, 'a')), { code: 'ENOENT' });
+    await assert.rejects((async () => {
+      for await (const r of gofast.extractMany([d])) assert.fail(`nothing expected, got ${r.path}`);
+    })(), { code: 'ENOENT' });
+  } finally {
+    if (saved === undefined) delete process.env.GOFAST_BINARY;
+    else process.env.GOFAST_BINARY = saved;
+  }
+});
+
 test('extractMany stops early', async () => {
   const d = tmp();
   for (let i = 0; i < 50; i++) fs.writeFileSync(path.join(d, `${String(i).padStart(2, '0')}.txt`), `File ${i}.\n`);

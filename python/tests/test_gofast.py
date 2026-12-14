@@ -131,6 +131,38 @@ def test_directory_with_nothing_to_read(tmp_path: Path) -> None:
     assert e.value.kind == "skipped" and e.value.message == f"no file of a known format in {d}"
 
 
+def test_large_input_refused_early() -> None:
+    # More than a pipe holds, and over the bound: the command stops reading.
+    big = b"a" * (8 << 20)
+    with pytest.raises(gofast.LimitExceeded) as e:
+        gofast.extract_bytes(big, max_input_bytes=1000)
+    assert e.value.kind == "limit_exceeded"
+    with pytest.raises(gofast.ExtractError, match="-images"):
+        gofast.extract_bytes(big, images="bogus")
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs a named pipe")
+def test_timeout(tmp_path: Path) -> None:
+    # A named pipe nobody writes to: the command waits until it is stopped.
+    fifo = tmp_path / "never.txt"
+    os.mkfifo(fifo)
+    with pytest.raises(subprocess.TimeoutExpired):
+        gofast.extract(fifo, timeout=0.2)
+
+
+def test_command_cannot_be_started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "a.txt").write_text("A.\n")
+    monkeypatch.setenv("GOFAST_BINARY", str(tmp_path / "no-such-gofast"))
+    with pytest.raises(FileNotFoundError):
+        gofast.extract(tmp_path / "a.txt")
+    with pytest.raises(FileNotFoundError):
+        gofast.extract_bytes(b"A.")
+    with pytest.raises(FileNotFoundError):
+        list(gofast.extract_many([tmp_path]))
+    with pytest.raises(FileNotFoundError):
+        gofast.version()
+
+
 def test_extract_many_stops_early(tmp_path: Path) -> None:
     for i in range(50):
         (tmp_path / f"{i:02}.txt").write_text(f"File {i}.\n")

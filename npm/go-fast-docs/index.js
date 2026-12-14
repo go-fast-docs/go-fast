@@ -160,7 +160,18 @@ function runOne(cmd, input, opts, what) {
     child.stdout.on('data', (b) => out.push(b));
     child.stderr.on('data', (b) => err.push(b));
     child.on('error', reject);
-    if (input) child.stdin.end(input);
+    if (input) {
+      // The command may end before it has read all of the input: one
+      // over its bound, an option it refuses, a run stopped by the
+      // signal. The pipe then breaks (EPIPE) while the rest is written.
+      // That is not the caller's error: the command's exit status and
+      // message, or the abort, say what happened. Without this listener
+      // the pipe's error would be thrown where no caller could catch it.
+      child.stdin.on('error', (e) => {
+        if (e.code !== 'EPIPE' && e.code !== 'ECONNRESET' && e.code !== 'EOF') reject(e);
+      });
+      child.stdin.end(input);
+    }
     child.on('close', (code, signal) => {
       const stderr = Buffer.concat(err).toString('utf8');
       if (code !== 0 && code !== 1) {
@@ -189,7 +200,10 @@ function runOne(cmd, input, opts, what) {
  * "json" (go-fast-core's model), a string for "markdown" and "text".
  * Rejects with an ExtractError (a subclass naming why) if it cannot be
  * read, and a RangeError for a path that gives several documents (a
- * directory, an archive): read those with extractMany. The path "-" is
+ * directory, an archive): read those with extractMany. What is not a
+ * failure of reading comes as Node gives it: an AbortError when
+ * opts.signal stops the command, and the system's error (code ENOENT,
+ * EACCES) when the command cannot be started. The path "-" is
  * not a file's name here, as it is not for the command (its standard
  * input, empty in this package): give a file of that name as "./-".
  */
@@ -199,7 +213,11 @@ async function extract(file, opts = {}) {
   return runOne(cmd, null, opts, JSON.stringify(String(file)));
 }
 
-/** Read one document from its bytes; its format is told from them. */
+/**
+ * Read one document from its bytes; its format is told from them.
+ * Rejects as extract does; so for data the command refuses before it has
+ * read all of it (larger than maxInputBytes: a LimitExceededError).
+ */
 async function extractBytes(data, opts = {}) {
   const cmd = command(opts, 1);
   cmd.args.push('-');
@@ -212,7 +230,10 @@ async function extractBytes(data, opts = {}) {
  * paths given: { path, ok, document } or { path, ok: false, error } or
  * { path, ok: false, skipped } (a reason: what gave no document and is
  * not a failure, such as a picture in an archive). Leaving the loop early
- * stops the command.
+ * stops the command. The generator throws, from the loop, an AbortError
+ * when opts.signal stops the command, the system's error when the
+ * command cannot be started, and an ExtractError when the command itself
+ * fails.
  */
 async function* extractMany(paths, opts = {}) {
   const names = [...paths].map(String);
@@ -229,6 +250,10 @@ async function* extractMany(paths, opts = {}) {
     child.on('error', reject);
     child.on('close', (code, signal) => resolve({ code, signal }));
   });
+  // The command's error (it cannot be started, the signal stopped it)
+  // comes before anything awaits this promise: it is marked as handled
+  // here, and thrown to the caller after the loop, by the await below.
+  closed.catch(() => {});
   let finished = false;
   try {
     for await (const line of readline.createInterface({ input: child.stdout, crlfDelay: Infinity })) {

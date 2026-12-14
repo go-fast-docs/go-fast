@@ -8,9 +8,9 @@ export interface Options {
   format?: Format;
   /** Opens an encrypted file; passed to the command in its environment, never on its command line. */
   password?: string;
-  /** Milliseconds before the command is stopped (extract and extractBytes). */
+  /** Milliseconds before the command is stopped (extract and extractBytes): the promise rejects with an ExtractError. */
   timeout?: number;
-  /** Stops the command when aborted. */
+  /** Stops the command when aborted: the promise rejects, or the generator throws, with an AbortError. */
   signal?: AbortSignal;
   /** Report bold, italic and the like, and links, as spans. */
   spans?: boolean;
@@ -59,13 +59,25 @@ export type Result =
   | { path: string; ok: false; error: ExtractError }
   | { path: string; ok: false; skipped: string };
 
-/** Read one document: the JSON model, or Markdown or text as a string. */
+/**
+ * Read one document: the JSON model, or Markdown or text as a string.
+ * Rejects with an ExtractError (a subclass naming why) for a document
+ * that cannot be read, a RangeError for a path that gives several, an
+ * AbortError when `signal` stops the command, and the system's error
+ * (code ENOENT, EACCES) when the command cannot be started.
+ */
 export function extract(file: string, opts?: Options & { format?: 'json' }): Promise<Document>;
 export function extract(file: string, opts: Options & { format: 'markdown' | 'text' }): Promise<string>;
 /** Read one document from its bytes; its format is told from them. */
 export function extractBytes(data: Uint8Array | ArrayBuffer, opts?: Options & { format?: 'json' }): Promise<Document>;
 export function extractBytes(data: Uint8Array | ArrayBuffer, opts: Options & { format: 'markdown' | 'text' }): Promise<string>;
-/** Read many files, directories and archives with one command, in order, as they are read. */
+/**
+ * Read many files, directories and archives with one command, in order,
+ * as they are read. A file that cannot be read is a result with `error`.
+ * The generator throws, from the loop, an AbortError when `signal` stops
+ * the command, the system's error (code ENOENT, EACCES) when the command
+ * cannot be started, and an ExtractError when the command itself fails.
+ */
 export function extractMany(paths: Iterable<string>, opts?: ManyOptions): AsyncGenerator<Result, void, undefined>;
 /** The version of the gofast command, as "v0.7.3". */
 export function version(): string;
