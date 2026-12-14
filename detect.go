@@ -157,9 +157,10 @@ const sniffBytes = 4096
 // as a Content-Type gives it) decides first, unless it is one mail
 // programs give whatever the file (application/octet-stream,
 // application/zip, text/plain); then the extension of name; then, but
-// for text/plain, which is text, the bytes:
+// for text/plain, which is text, the bytes, tested in this order (the
+// signatures a file begins with first, so that an archive holding a PDF
+// near its start is an archive):
 //
-//   - "%PDF-1." or "%PDF-2." in the first 1 KiB is PDF;
 //   - a zip archive is XPS or OpenXPS (go-fast-pdf's) if a package
 //     relationship leads to a fixed document sequence (type
 //     .../fixedrepresentation, in either namespace), as go-fast-pdf
@@ -172,6 +173,8 @@ const sniffBytes = 4096
 //   - an OLE compound file is go-fast-msbin's when its directory holds
 //     the streams of a Word, Excel or PowerPoint 97-2003 file
 //     (go-fast-msbin's Detect), and otherwise email;
+//   - "%PDF-1." or "%PDF-2." in the first 1 KiB is PDF (a PDF may have a
+//     few bytes, or lines, before its header);
 //   - a web page a browser saved as one file (MHTML: a header with
 //     Snapshot-Content-Location, or From "Saved by ...", and a
 //     multipart/related Content-Type, as go-fast-html's Detect tells it)
@@ -302,8 +305,9 @@ func sniff(name string, r io.ReaderAt, size int64) Kind {
 	n, _ := r.ReadAt(head, 0)
 	head = head[:n]
 	switch {
-	case bytes.Contains(head[:min(len(head), 1024)], []byte("%PDF-1.")) || bytes.Contains(head[:min(len(head), 1024)], []byte("%PDF-2.")):
-		return Kind{LibPDF, ""}
+	// The signatures at the start come first: a zip or tar archive whose
+	// first member is a PDF stored as it is, or an OpenDocument file with
+	// an early stored PDF, has "%PDF-" in its first 1 KiB too.
 	case bytes.HasPrefix(head, []byte("PK\x03\x04")) || bytes.HasPrefix(head, []byte("PK\x05\x06")):
 		return sniffZip(r, size)
 	case bytes.HasPrefix(head, []byte{0x1f, 0x8b}):
@@ -321,6 +325,10 @@ func sniff(name string, r io.ReaderAt, size int64) Kind {
 			return Kind{LibMSBin, f}
 		}
 		return Kind{LibEmail, ""}
+	case bytes.Contains(head[:min(len(head), 1024)], []byte("%PDF-1.")) || bytes.Contains(head[:min(len(head), 1024)], []byte("%PDF-2.")):
+		// Before the tests of text: a PDF may have lines before its
+		// header, which must not make a message of it.
+		return Kind{LibPDF, ""}
 	case gofasthtml.Detect("", head) == "mht":
 		return Kind{LibHTML, "mht"}
 	case vobjBegin(head):

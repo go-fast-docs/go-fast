@@ -105,12 +105,12 @@ go install github.com/go-fast-docs/go-fast/cmd/gofast@latest
 **How the format is decided** (`Detect`):
 1. A declared media type, for an embedded document (an attachment's `Content-Type`). The types mail programs give files they don't know better (`application/octet-stream`, `application/zip`, `text/plain`) yield to a known extension: a `.docx` sent as `application/zip` is still Word. A file declared `text/plain` with no such extension is text. `application/xml`, `text/xml` and any other `+xml` type are XML, but for `application/xhtml+xml` and `image/svg+xml`, which go-fast-html reads (XHTML, and `.xhtml` files, as XHTML: a self-closing tag such as `<title/>` closes its element).
 2. The extension of the name.
-3. The bytes:
-   - `%PDF-1.` or `%PDF-2.` in the first 1 KiB is PDF.
+3. The bytes, tested in this order. The signatures a file begins with come first, so that an archive whose first member is a PDF stored as it is (a zip or a tar of PDFs, an OpenDocument file with an early stored PDF) is read as what it is, not as that PDF:
    - A zip archive is XPS or OpenXPS, go-fast-pdf's, if its package relationships (`_rels/.rels`) lead to a fixed document sequence (type `…/fixedrepresentation`, in the XPS or the OpenXPS namespace), as go-fast-pdf tells them; an XPS document has `[Content_Types].xml` as an Office file has. Otherwise it is Office if it has `[Content_Types].xml`, or if its package relationships (`_rels/.rels`) name a Visio document (some programs write Visio drawings without `[Content_Types].xml`); OpenDocument or EPUB if its `mimetype` member says so; and otherwise an archive.
    - gzip and tar are archives.
    - `{\rtf` is RTF.
    - An OLE compound file is Word, Excel or PowerPoint 97-2003 (go-fast-msbin) when its directory holds those formats' streams (go-fast-msbin's `Detect`), and otherwise email. An encrypted XPS document is a compound file too; its `.xps` or `.oxps` name sends it to go-fast-pdf (step 2), which says what it is and refuses it.
+   - `%PDF-1.` or `%PDF-2.` in the first 1 KiB is PDF, when the file begins with none of the signatures above: a PDF may have a few bytes, or lines, before its header. It is tested before the text formats below, so that such lines do not make a message of it.
    - A web page a browser saved as one file (MHTML: a `Snapshot-Content-Location` header, or `From` "Saved by ...", and a `multipart/related` content type, as go-fast-html's `Detect` tells it) is go-fast-html's, before the test for a message.
    - A calendar or a contact list (a first line `BEGIN:VCALENDAR`, `BEGIN:VCARD`, or `BEGIN:` and a component a calendar holds) is email.
    - A TNEF stream, a mailbox's `From ` line (an address, then a date with a time) or a message's header lines (at least two of the headers messages have, one of them `From`, `Received`, `Return-Path`, `Message-ID`, `MIME-Version` or `Delivered-To`) are email.
