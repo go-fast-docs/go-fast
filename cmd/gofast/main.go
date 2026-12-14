@@ -453,7 +453,7 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 				return nil
 			},
 			func(s gofast.Skipped) {
-				t := task{display: in.path + "/" + s.Path, err: errors.New("not read: " + s.Reason)}
+				t := task{display: in.path + "/" + s.Path, err: &notRead{reason: s.Reason, kind: s.Err}}
 				if s.Note {
 					t.err, t.note = nil, s.Reason
 				}
@@ -467,6 +467,18 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 		}
 	}
 }
+
+// notRead is the error of an archive member that was not read. It wraps
+// the error of go-fast-core that says what kind of reason it is
+// (gofast.Skipped.Err), if any, so that -envelope names the kind as it
+// does for a file a library refuses.
+type notRead struct {
+	reason string
+	kind   error
+}
+
+func (e *notRead) Error() string { return "not read: " + e.reason }
+func (e *notRead) Unwrap() error { return e.kind }
 
 // open opens an input for reading at any offset: a regular file in
 // place; standard input, a pipe or a device read into memory, up to
@@ -485,7 +497,7 @@ func open(in input, stdin io.Reader, maxInput int64) (io.ReaderAt, int64, func()
 			return nil, 0, nil, err
 		}
 		if int64(len(b)) > limit {
-			return nil, 0, nil, fmt.Errorf("larger than %d bytes, the bound on input read into memory (-max-input-bytes)", limit)
+			return nil, 0, nil, fmt.Errorf("larger than %d bytes, the bound on input read into memory (-max-input-bytes): %w", limit, gofastcore.ErrLimitExceeded)
 		}
 		return bytesAt(b), int64(len(b)), func() {}, nil
 	}
@@ -816,7 +828,10 @@ func (w *writer) envelopeLine(path, key string, add func([]byte) []byte) error {
 // errorKind names what went wrong in an -envelope error, from the errors
 // every library returns (go-fast-core's Err values), "not_found" for a
 // path that does not exist, and "failed" for any other, such as a file
-// that cannot be opened.
+// that cannot be opened. This command's own bounds (on an archive, on a
+// member, on nesting, on standard input) wrap ErrLimitExceeded, a
+// damaged archive or member ErrMalformed and an encrypted member
+// ErrPasswordRequired, so that they are named as a library's are.
 func errorKind(err error) string {
 	switch {
 	case errors.Is(err, gofastcore.ErrPasswordRequired):

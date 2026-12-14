@@ -199,7 +199,7 @@ gofast [flags] file-or-directory...
 | `-max-input-bytes`, `-max-decoded-bytes`, `-max-text-bytes`, `-max-depth` | core's limits (`gofastcore.Limits`), for every document; `-max-input-bytes` also bounds standard input and pipes |
 | `-max-member-bytes`, `-max-archive-bytes`, `-max-memory-bytes` | the archive bounds above |
 | `-quiet` | say nothing about files that were read |
-| `-envelope` | for programs that run `gofast`: a JSON line for each input, in order, naming the path given, `{"path":...,"document":{...}}` (with `-format markdown` or `text`, `"markdown"` or `"text"` and a string), `{"path":...,"error":{"kind":...,"message":...}}` for one that could not be read (`kind`: `not_found`, `malformed`, `unsupported`, `password_required`, `wrong_password`, `key_required`, `limit_exceeded`, or `failed`), `{"path":...,"skipped":...}` for an archive member not read. Without it, a failure is only a message on standard error, and a document names only its file. Not with `-dir` |
+| `-envelope` | for programs that run `gofast`: a JSON line for each input, in order, naming the path given, `{"path":...,"document":{...}}` (with `-format markdown` or `text`, `"markdown"` or `"text"` and a string), `{"path":...,"error":{"kind":...,"message":...}}` for one that could not be read (`kind`: `not_found`, `malformed`, `unsupported`, `password_required`, `wrong_password`, `key_required`, `limit_exceeded`, or `failed`; what this command itself refuses is named as what a library refuses is: a bound on an archive, a member, the nesting of archives or standard input is `limit_exceeded`, a damaged archive or member `malformed`, an encrypted member `password_required`), `{"path":...,"skipped":...}` for an archive member not read. Without it, a failure is only a message on standard error, and a document names only its file. Not with `-dir` |
 | `-version` | print the version |
 | `-furniture`, `-stored[=kinds]`, `-part-markers`, `-exclude-display[=reasons]`, `-children` | the render flags every go-fast command shares; they affect Markdown and text only |
 | `-loc-markers` | in Markdown and text, a line before each block with its place (part, then page, box, cell range, member, byte offset and length, characters, anchor, as the JSON gives them), so that a chunk keeps its citation |
@@ -215,7 +215,7 @@ doc, err := e.Extract(ctx, r, size, &gofastcore.Options{Name: "report.pdf"})
 - `Detect(name, mimeType, r, size)` says where an input goes (a `Kind`: a library and a format).
 - `Extractor.Extract` reads any input; when `Options.Child` is unset, embedded documents are read by `Extractor.Child`.
 - `Extractor.Child` is a `gofastcore.ChildFunc` that any library's `Options.Child` can be set to.
-- `Extractor.Walk` calls a function for each file of an archive, with the bounds above, for a program that reads members as documents of their own, as the command does.
+- `Extractor.Walk` calls a function for each file of an archive, with the bounds above, for a program that reads members as documents of their own, as the command does. Its errors wrap go-fast-core's, as a library's do: `ErrLimit` wraps `gofastcore.ErrLimitExceeded`, `ErrArchive` `gofastcore.ErrMalformed`, and `Skipped.Err` says what kind of reason left a member out (`ErrLimitExceeded`, `ErrPasswordRequired` for an encrypted member, `ErrMalformed` for a damaged one).
 
 The go-fast libraries never import each other; this module imports them all. It requires each at a tagged release.
 

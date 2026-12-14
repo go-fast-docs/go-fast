@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	gofastcore "github.com/go-fast-docs/go-fast-core"
 	"github.com/go-fast-docs/go-fast-core/inflate"
 	"github.com/go-fast-docs/go-fast-core/ziprecover"
 )
@@ -86,10 +87,28 @@ type Skipped struct {
 	// Note says that nothing is missing: the member is another name for
 	// one that is read (a tar hard link).
 	Note bool
+	// Err is the error of go-fast-core that says what kind of reason it
+	// is, for errors.Is: gofastcore.ErrLimitExceeded when Limit is set,
+	// gofastcore.ErrPasswordRequired for an encrypted member,
+	// gofastcore.ErrMalformed for a damaged one (or a damaged archive
+	// inside the archive). It is nil for any other reason, and for a Note.
+	Err error
 }
 
-// ErrArchive wraps an archive that cannot be read at all.
-var ErrArchive = errors.New("gofast: archive cannot be read")
+// ErrArchive wraps an archive that cannot be read at all, or is damaged
+// from some member on. It wraps gofastcore.ErrMalformed.
+var ErrArchive error = &kindError{"gofast: archive cannot be read", gofastcore.ErrMalformed}
+
+// kindError is an error of this package that wraps the error of
+// go-fast-core that says what kind it is, so that errors.Is tells it as
+// it tells a library's; its message is its own.
+type kindError struct {
+	msg  string
+	kind error
+}
+
+func (e *kindError) Error() string { return e.msg }
+func (e *kindError) Unwrap() error { return e.kind }
 
 // archiveWalker reads the members of archives within bounds that hold
 // for the whole walk, nested archives included.
@@ -166,7 +185,7 @@ func (w *archiveWalker) walkZip(r io.ReaderAt, size int64, fn func(Member) error
 			continue
 		}
 		if f.Flags&1 != 0 {
-			skip(Skipped{Path: name, Reason: "encrypted"})
+			skip(Skipped{Path: name, Reason: "encrypted", Err: gofastcore.ErrPasswordRequired})
 			continue
 		}
 		var m Member
@@ -176,32 +195,32 @@ func (w *archiveWalker) walkZip(r io.ReaderAt, size int64, fn func(Member) error
 		case f.Method == zip.Store && f.CompressedSize64 == f.UncompressedSize64:
 			off, err := f.DataOffset()
 			if err != nil || off < 0 || off > size || f.UncompressedSize64 > uint64(size-off) {
-				skip(Skipped{Path: name, Reason: "damaged"})
+				skip(Skipped{Path: name, Reason: "damaged", Err: gofastcore.ErrMalformed})
 				continue
 			}
 			m = Member{Path: name, Size: int64(f.UncompressedSize64), R: io.NewSectionReader(r, off, int64(f.UncompressedSize64))}
 		default:
 			if f.CompressedSize64 > uint64(size) {
-				skip(Skipped{Path: name, Reason: "damaged"})
+				skip(Skipped{Path: name, Reason: "damaged", Err: gofastcore.ErrMalformed})
 				continue
 			}
 			if f.UncompressedSize64 > uint64(w.maxMember) {
-				skip(Skipped{Path: name, Reason: fmt.Sprintf("larger than %d bytes decompressed", w.maxMember), Limit: true})
+				skip(Skipped{Path: name, Reason: fmt.Sprintf("larger than %d bytes decompressed", w.maxMember), Limit: true, Err: gofastcore.ErrLimitExceeded})
 				continue
 			}
 			// No more than deflate can make of the compressed bytes is
 			// believed: a member said to be larger is damaged.
 			if f.Method == zip.Deflate && f.UncompressedSize64 > f.CompressedSize64*deflateRatio+1024 {
-				skip(Skipped{Path: name, Reason: "damaged: its size is more than its compressed size allows"})
+				skip(Skipped{Path: name, Reason: "damaged: its size is more than its compressed size allows", Err: gofastcore.ErrMalformed})
 				continue
 			}
 			rc, err := f.Open()
 			if err != nil {
-				reason := "damaged"
+				reason, kind := "damaged", gofastcore.ErrMalformed
 				if errors.Is(err, zip.ErrAlgorithm) {
-					reason = fmt.Sprintf("compressed with a method not supported (%d)", f.Method)
+					reason, kind = fmt.Sprintf("compressed with a method not supported (%d)", f.Method), nil
 				}
-				skip(Skipped{Path: name, Reason: reason})
+				skip(Skipped{Path: name, Reason: reason, Err: kind})
 				continue
 			}
 			var rerr error
@@ -211,7 +230,11 @@ func (w *archiveWalker) walkZip(r io.ReaderAt, size int64, fn func(Member) error
 				return rerr
 			}
 			if rerr != nil {
-				skip(Skipped{Path: name, Reason: rerr.Error(), Limit: errors.Is(rerr, errMember)})
+				s := Skipped{Path: name, Reason: rerr.Error(), Err: gofastcore.ErrMalformed}
+				if errors.Is(rerr, errMember) {
+					s.Limit, s.Err = true, gofastcore.ErrLimitExceeded
+				}
+				skip(s)
 				continue
 			}
 		}
@@ -321,7 +344,7 @@ func (w *archiveWalker) walkTar(src io.Reader, inPlace bool, fn func(Member) err
 			continue
 		}
 		if h.Size < 0 {
-			skip(Skipped{Path: name, Reason: "damaged"})
+			skip(Skipped{Path: name, Reason: "damaged", Err: gofastcore.ErrMalformed})
 			continue
 		}
 		var m Member
@@ -331,13 +354,13 @@ func (w *archiveWalker) walkTar(src io.Reader, inPlace bool, fn func(Member) err
 		case inPlace && sr != nil:
 			off, err := sr.Seek(0, io.SeekCurrent)
 			if err != nil || h.Size > sr.Size()-off {
-				skip(Skipped{Path: name, Reason: "damaged"})
+				skip(Skipped{Path: name, Reason: "damaged", Err: gofastcore.ErrMalformed})
 				continue
 			}
 			m = Member{Path: name, Size: h.Size, R: io.NewSectionReader(sr, off, h.Size)}
 		default:
 			if h.Size > w.maxMember {
-				skip(Skipped{Path: name, Reason: fmt.Sprintf("larger than %d bytes decompressed", w.maxMember), Limit: true})
+				skip(Skipped{Path: name, Reason: fmt.Sprintf("larger than %d bytes decompressed", w.maxMember), Limit: true, Err: gofastcore.ErrLimitExceeded})
 				continue
 			}
 			// The stream is taken from the bound as it is read.
@@ -404,7 +427,7 @@ func (w *archiveWalker) walkGzip(r io.ReaderAt, size int64, name string, fn func
 	}
 	if err != nil {
 		if errors.Is(err, errMember) {
-			skip(Skipped{Path: inner, Reason: err.Error(), Limit: true})
+			skip(Skipped{Path: inner, Reason: err.Error(), Limit: true, Err: gofastcore.ErrLimitExceeded})
 			return nil
 		}
 		return fmt.Errorf("gofast: gzip: %v: %w", err, ErrArchive)
@@ -616,7 +639,9 @@ func (r *nest) wrap(release func()) func() {
 // needs the bytes, and may do so after Walk returns. An error from fn
 // stops the walk and is returned; an archive that cannot be read gives an
 // error wrapping ErrArchive, after the members before the damage, and one
-// stopped by MaxArchiveBytes an error wrapping ErrLimit.
+// stopped by MaxArchiveBytes an error wrapping ErrLimit. Both wrap the
+// error of go-fast-core that names their kind (gofastcore.ErrMalformed,
+// gofastcore.ErrLimitExceeded), as Skipped.Err does for a member.
 func (e *Extractor) Walk(ctx context.Context, k Kind, name string, r io.ReaderAt, size int64, opts WalkOptions,
 	fn func(Member) error, skip func(Skipped)) error {
 	if !k.IsArchive() {
@@ -640,7 +665,7 @@ func (e *Extractor) Walk(ctx context.Context, k Kind, name string, r io.ReaderAt
 				if m.Release != nil {
 					m.Release()
 				}
-				skip(Skipped{Path: m.Path, Reason: fmt.Sprintf("an archive nested more than %d deep", maxDepth), Limit: true})
+				skip(Skipped{Path: m.Path, Reason: fmt.Sprintf("an archive nested more than %d deep", maxDepth), Limit: true, Err: gofastcore.ErrLimitExceeded})
 				return nil
 			}
 			inner := &nest{n: 1, release: m.Release}
@@ -650,7 +675,7 @@ func (e *Extractor) Walk(ctx context.Context, k Kind, name string, r io.ReaderAt
 			inner.done()
 			if errors.Is(err, ErrArchive) {
 				// A damaged archive inside: what was read of it stands.
-				skip(Skipped{Path: m.Path, Reason: err.Error()})
+				skip(Skipped{Path: m.Path, Reason: err.Error(), Err: gofastcore.ErrMalformed})
 				return nil
 			}
 			return err
@@ -666,8 +691,9 @@ func (e *Extractor) Walk(ctx context.Context, k Kind, name string, r io.ReaderAt
 	return walk(k, name, "", r, size, 0, nil)
 }
 
-// ErrLimit wraps a walk stopped by MaxArchiveBytes.
-var ErrLimit = errors.New("gofast: archive bound reached")
+// ErrLimit wraps a walk stopped by MaxArchiveBytes. It wraps
+// gofastcore.ErrLimitExceeded.
+var ErrLimit error = &kindError{"gofast: archive bound reached", gofastcore.ErrLimitExceeded}
 
 // resolve applies the Limits convention: zero is def, negative no bound.
 func resolve(v, def int64) int64 {
