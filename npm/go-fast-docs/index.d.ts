@@ -12,11 +12,11 @@ export interface Options {
   timeout?: number;
   /** Stops the command when aborted. */
   signal?: AbortSignal;
-  /** Inline styling, links and declared display of ranges of text. */
+  /** Report bold, italic and the like, and links, as spans. */
   spans?: boolean;
   /** What the cells of a spreadsheet hold besides what they show: formulas, types and stored values. */
   cells?: boolean;
-  /** Images: none, a block for each (default), or with their bytes. */
+  /** Pictures: meta (a block for each, with its place, size and alternative text; the default), data (their bytes too) or none (no block for a picture; its alternative text is kept as a note). */
   images?: 'none' | 'meta' | 'data';
   /** In Markdown and text, embedded documents (default true); "separate": each as a document of its own. */
   children?: boolean | 'separate';
