@@ -8,7 +8,7 @@ export interface Options {
   format?: Format;
   /** Opens an encrypted file; passed to the command in its environment, never on its command line. */
   password?: string;
-  /** Milliseconds before the command is stopped (extract and extractBytes): the promise rejects with an ExtractError. */
+  /** Milliseconds before the command is stopped (extract and extractBytes): the promise rejects with an ExtractError. Without it a file has the command's own limit of time (-timeout in `gofast -h`), and one that passes it gives a LimitExceededError. */
   timeout?: number;
   /** Stops the command when aborted: the promise rejects, or the generator throws, with an AbortError. */
   signal?: AbortSignal;
@@ -44,6 +44,8 @@ export interface Options {
 export interface ManyOptions extends Omit<Options, 'timeout'> {
   /** Files read at once (default: the number of processors). */
   workers?: number;
+  /** The longest one file may take, in milliseconds, with the files embedded in it (a member of an archive is a file): one that takes longer is a result with a LimitExceededError, and the next is read. 0: no limit; default: the command's (-timeout in `gofast -h`). */
+  timeout?: number;
 }
 
 /**

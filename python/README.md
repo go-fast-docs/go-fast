@@ -27,7 +27,9 @@ The package is `go-fast-docs` on PyPI, as `go-fast` was too close to another pro
 
 **Options** are the command's flags by name: `spans=True` (styling and links within the text), `cells=True` (what the cells of a spreadsheet hold besides what they show: formulas, types and stored values), `images="none"`, `"meta"` or `"data"`, `loc_markers=True` (places in Markdown and text, for chunking), the limits (`max_text_bytes=...`), and others: see `gofast -h`. `password=` opens an encrypted file; it reaches the command through its environment, not its command line, where other users of the machine could read it.
 
-Three things are not failures of reading and are raised as Python gives them: `subprocess.TimeoutExpired` when the `timeout` of `extract` or `extract_bytes` passes (the command is stopped; `extract_many` has no timeout); `FileNotFoundError` or `PermissionError` when the command cannot be started (`GOFAST_BINARY` names no program); and `TypeError` or `ValueError` for an option or a format that does not exist.
+**Time.** The command gives each file a limit of time (`-timeout` in `gofast -h`), so that one file does not hold up the others: one that takes longer raises `LimitExceeded`, or is a `Result` with that error. `extract_many(..., timeout=60)` sets it, in seconds a file (`0`: no limit); in `extract` and `extract_bytes` a `timeout` is over the whole call instead, and no other limit of time applies. Up to version 0.9.0 a call without one had no limit of time; it can now raise `LimitExceeded`, and a `timeout` of its own, longer than the file needs, lets it through.
+
+Three things are not failures of reading and are raised as Python gives them: `subprocess.TimeoutExpired` when the `timeout` of `extract` or `extract_bytes` passes (the command is stopped); `FileNotFoundError` or `PermissionError` when the command cannot be started (`GOFAST_BINARY` names no program); and `TypeError` or `ValueError` for an option or a format that does not exist.
 
 A path is given to the command as it is; `"-"` alone is the command's name for its standard input, which this package leaves empty, so a file named `-` is given as `"./-"`.
 

@@ -178,10 +178,14 @@ _OPTIONS: dict[str, tuple[str, str]] = {
 _PASSWORD_ENV = "GOFAST_PYTHON_PASSWORD"
 
 
-def _command(fmt: str, workers: int, password: str | None, options: dict[str, Any]) -> tuple[list[str], dict[str, str] | None]:
+def _command(fmt: str, workers: int, password: str | None, options: dict[str, Any],
+             limit: str | None = None) -> tuple[list[str], dict[str, str] | None]:
+    """The command line and the environment; limit is the command's -timeout."""
     if fmt not in ("json", "markdown", "text"):
         raise ValueError(f"format {fmt!r}: json, markdown or text")
     args = [binary_path(), "-envelope", "-quiet", "-format", fmt, "-j", str(workers)]
+    if limit is not None:
+        args.append(f"-timeout={limit}")
     for name, value in options.items():
         if name not in _OPTIONS:
             raise TypeError(f"unknown option {name!r}; the options are: {', '.join(sorted(_OPTIONS))}, password")
@@ -252,9 +256,13 @@ def extract(path: StrPath, *, format: Format = "json", password: str | None = No
     ``ValueError`` for a path that gives several documents (a directory,
     an archive): read those with ``extract_many``.
 
+    The command gives a file a limit of time (see ``gofast -h``,
+    ``-timeout``); one that passes it raises ``LimitExceeded``. With
+    ``timeout`` (seconds) that is the only limit, over the whole call.
+
     Two things are not failures of reading and are raised as Python
-    gives them: ``subprocess.TimeoutExpired`` when ``timeout`` (seconds)
-    passes, the command having been stopped; and ``FileNotFoundError``
+    gives them: ``subprocess.TimeoutExpired`` when ``timeout`` passes,
+    the command having been stopped; and ``FileNotFoundError``
     or ``PermissionError`` (an ``OSError``) when the command cannot be
     started. ``TypeError`` is raised for an option that does not exist.
 
@@ -273,7 +281,7 @@ def extract(path: StrPath, *, format: Format = "json", password: str | None = No
     ``max_member_bytes``, ``max_archive_bytes``, ``max_memory_bytes``
     (see ``gofast -h``).
     """
-    args, env = _command(format, 1, password, options)
+    args, env = _command(format, 1, password, options, None if timeout is None else "0")
     p = os.fspath(path)
     return _one(args + ["--", p], env, format, None, timeout, repr(p))
 
@@ -287,23 +295,26 @@ def extract_bytes(data: bytes, *, format: Format = "json", password: str | None 
     read all of it (larger than ``max_input_bytes``) raises the
     ``ExtractError`` that says why (``LimitExceeded``).
     """
-    args, env = _command(format, 1, password, options)
+    args, env = _command(format, 1, password, options, None if timeout is None else "0")
     return _one(args + ["-"], env, format, bytes(data), timeout, "the data")
 
 
 def extract_many(paths: Iterable[StrPath], *, format: Format = "json", workers: int | None = None,
-                 password: str | None = None, **options: Any) -> Iterator[Result]:
+                 password: str | None = None, timeout: float | None = None, **options: Any) -> Iterator[Result]:
     """Read many files, directories and archives with one gofast command.
 
     Yields a ``Result`` for each document as it is read, in the order of
     the paths given (a directory's files in name order, an archive's
     members in its order). A file that cannot be read is a ``Result`` with
     its ``error``; reading goes on. ``workers`` is how many files are read
-    at once (the command's default: the number of processors). The other
-    arguments are as for ``extract``.
+    at once (the command's default: the number of processors). ``timeout``
+    is the longest one file may take, in seconds, with the files embedded
+    in it (a member of an archive is a file): one that takes longer is a
+    ``Result`` with a ``LimitExceeded``, and the next is read. ``0`` is no
+    limit, and ``None`` the command's default. The other arguments are as
+    for ``extract``.
 
-    Stopping early (leaving the loop) stops the command. There is no
-    ``timeout`` here. ``FileNotFoundError`` or ``PermissionError`` is
+    Stopping early (leaving the loop) stops the command. ``FileNotFoundError`` or ``PermissionError`` is
     raised, at the first result asked for, when the command cannot be
     started, and an ``ExtractError`` at the end when the command itself
     failed.
@@ -311,7 +322,8 @@ def extract_many(paths: Iterable[StrPath], *, format: Format = "json", workers: 
     names = [os.fspath(p) for p in paths]
     if not names:
         return
-    args, env = _command(format, workers or os.cpu_count() or 1, password, options)
+    args, env = _command(format, workers or os.cpu_count() or 1, password, options,
+                         None if timeout is None else f"{timeout:.9f}s")
     proc = subprocess.Popen(args + ["--", *names], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, env=env)
     # The command's messages, read as they come so that it never waits on

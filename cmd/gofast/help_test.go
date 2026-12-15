@@ -29,6 +29,8 @@ func TestSharedFlagHelp(t *testing.T) {
 		"images": "pictures: meta (a block for each, with its place, size and alternative text), data (their bytes too) or none (no block for a picture; its alternative text is kept as a note)",
 		// go-fast-msbin and -ooxml, word for word.
 		"password": "password of an encrypted file, and of encrypted files embedded in it",
+		// Every go-fast command, word for word.
+		"timeout": "the longest one file may take, with the files embedded in it; one that takes longer fails, and the next is read (0: no limit)",
 		// go-fast-odf and -ooxml: "decompressed bytes read from a file".
 		"max-decoded-bytes": "decompressed bytes read from a file",
 		// go-fast-html: "size of a file read".

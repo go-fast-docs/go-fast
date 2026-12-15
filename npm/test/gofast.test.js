@@ -167,6 +167,32 @@ test('extractBytes rejects when the signal aborts', async () => {
   await assert.rejects(gofast.extract(ENCRYPTED, { signal: AbortSignal.abort() }), { name: 'AbortError' });
 });
 
+test('the time limit of a file', async () => {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'a.txt'), 'A.\n');
+  fs.writeFileSync(path.join(d, 'b.txt'), 'B.\n');
+  const read = async (timeout) => {
+    const results = [];
+    for await (const r of gofast.extractMany([d], { timeout })) results.push(r);
+    return results;
+  };
+  // No file is read within a nanosecond.
+  const late = await read(1e-6);
+  assert.equal(late.length, 2);
+  for (const r of late) {
+    assert.ok(r.error instanceof gofast.LimitExceededError);
+    assert.match(r.error.message, /-timeout/);
+  }
+  for (const timeout of [undefined, null, 0, 60_000, 50_000.5]) {
+    assert.deepEqual((await read(timeout)).map((r) => r.ok), [true, true]);
+  }
+  assert.equal((await gofast.extract(path.join(d, 'a.txt'), { format: 'text', timeout: 60_000 })).trim(), 'A.');
+  // A call with a timeout of its own has no other limit of time.
+  const limits = (limit) => gofast._command({}, 1, limit).args.filter((a) => a.startsWith('-timeout'));
+  assert.deepEqual(limits(undefined), []);
+  assert.deepEqual(limits('0'), ['-timeout=0']);
+});
+
 test('extractMany throws in the loop when the signal aborts', async () => {
   const d = tmp();
   for (let i = 0; i < 200; i++) fs.writeFileSync(path.join(d, `${String(i).padStart(3, '0')}.txt`), `File ${i}.\n`);

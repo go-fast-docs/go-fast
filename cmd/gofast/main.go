@@ -63,6 +63,7 @@ import (
 	"github.com/go-fast-docs/go-fast"
 	gofastcore "github.com/go-fast-docs/go-fast-core"
 	gofastxml "github.com/go-fast-docs/go-fast-xml"
+	"github.com/go-fast-docs/go-fast/internal/memberclock"
 )
 
 func main() {
@@ -78,6 +79,7 @@ type config struct {
 	output    string
 	dir       string
 	jobs      int
+	timeout   time.Duration // how long one file may take; 0: no limit
 	quiet     bool
 	opts      gofastcore.Options
 	render    gofastcore.RenderOptions
@@ -113,6 +115,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		maxArchive  = flags.Int64("max-archive-bytes", 0, "bytes decompressed from one archive and the archives in it (0: the default, 64 GiB; -1: no limit)")
 		maxMemory   = flags.Int64("max-memory-bytes", 0, "bytes of decompressed archive members held at once by all the workers together (0: the default, 4 GiB; -1: no limit); one member larger than it is still read, alone")
 		xmlAttrs    = flags.Bool("xml-attributes", true, "in XML read generically (no profile fits), make each attribute a note; -xml-attributes=false leaves them out, for data-style XML")
+		timeout     = flags.Duration("timeout", defaultTimeout, timeoutHelp+". An archive's member is a file")
 		envelope    = flags.Bool("envelope", false, "for programs: write a JSON line for each document and each failure, in order, naming the path given: {\"path\":...,\"document\":{...}} (with -format markdown or text, \"markdown\" or \"text\" and a string), {\"path\":...,\"error\":{\"kind\":...,\"message\":...}}, or {\"path\":...,\"skipped\":...} for what gave no document and is not a failure (an archive member no library reads, a tar hard link to a member read under its own name, a directory with no file of a known format); messages still go to standard error")
 		quiet       = flags.Bool("quiet", false, "say nothing about files that were read or skipped; failures are still reported, and a directory with no file of a known format is still named")
 		showVersion = flags.Bool("version", false, "print the version and exit")
@@ -156,6 +159,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	if *jobs < 1 {
 		return fail("-j wants at least 1")
 	}
+	if *timeout < 0 {
+		return fail("-timeout wants 0 (no limit) or more, not %v", *timeout)
+	}
 	if *passwordEnv != "" {
 		if *password != "" {
 			return fail("-password and -password-env cannot be used together")
@@ -166,7 +172,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		}
 		*password = v
 	}
-	c := &config{format: *format, output: *output, dir: *dir, jobs: *jobs, quiet: *quiet, envelope: *envelope, maxDepth: *maxDepth,
+	c := &config{format: *format, output: *output, dir: *dir, jobs: *jobs, timeout: *timeout, quiet: *quiet, envelope: *envelope, maxDepth: *maxDepth,
 		maxMemory: *maxMemory, maxInput: *maxInput,
 		extractor: &gofast.Extractor{MaxMemberBytes: *maxMember, MaxArchiveBytes: *maxArchive, Charset: *charset}}
 	if c.maxMemory == 0 {
@@ -303,7 +309,10 @@ type task struct {
 	r       io.ReaderAt
 	size    int64
 	done    func() // when the task is finished with r
-	err     error  // the task is this error, reported in its place
+	// unpacked is how long the member took to unpack, which is part of
+	// the time it may take (-timeout).
+	unpacked time.Duration
+	err      error // the task is this error, reported in its place
 	// repaired is what was assumed to read the member (gofast.Member's
 	// Repaired): the document says so with the warning input.repaired.
 	repaired string
@@ -480,7 +489,14 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 		// The archive's file stays open until its last member is read.
 		refs := &refCount{close: closeFn}
 		refs.add()
-		err = c.extractor.Walk(ctx, k, in.path, r, size, gofast.WalkOptions{MaxDepth: c.maxDepth, Hold: mem.hold},
+		// Unpacking a member is part of the time it may take: the walk
+		// leaves out one that passes it there (memberclock).
+		wctx, clock := ctx, (*memberclock.Clock)(nil)
+		if c.timeout > 0 {
+			clock = &memberclock.Clock{Limit: c.timeout, Err: &timeoutError{c.timeout}}
+			wctx = memberclock.With(ctx, clock)
+		}
+		err = c.extractor.Walk(wctx, k, in.path, r, size, gofast.WalkOptions{MaxDepth: c.maxDepth, Hold: mem.hold},
 			func(m gofast.Member) error {
 				release := m.Release
 				mk := gofast.Detect(m.Path, "", m.R, m.Size)
@@ -498,7 +514,7 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 				}
 				refs.add()
 				ok := send(task{display: in.path + "/" + m.Path, name: name + "/" + m.Path, rel: in.rel + "/" + m.Path,
-					kind: mk, r: m.R, size: m.Size, repaired: m.Repaired, done: func() {
+					kind: mk, r: m.R, size: m.Size, repaired: m.Repaired, unpacked: clock.Used(), done: func() {
 						if release != nil {
 							release()
 						}
@@ -517,6 +533,9 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 					reason += " (" + s.Repaired + ")"
 				}
 				t := task{display: in.path + "/" + s.Path, err: &notRead{reason: reason, kind: s.Err}}
+				if clock != nil && s.Err == clock.Err {
+					t.err = s.Err
+				}
 				if s.Note {
 					t.err, t.note = nil, reason
 				}
@@ -588,7 +607,9 @@ func open(in input, stdin io.Reader, maxInput int64) (io.ReaderAt, int64, func()
 	return f, st.Size(), func() { f.Close() }, nil
 }
 
-// extract reads one task.
+// extract reads one task. The clock of -timeout starts here, when a worker
+// takes the file, and not while the file waits for one; a member of an
+// archive has used what its unpacking took.
 func (c *config) extract(ctx context.Context, t task) (res result) {
 	res.task = t
 	if t.done != nil {
@@ -606,7 +627,11 @@ func (c *config) extract(ctx context.Context, t task) (res result) {
 	}()
 	o := c.opts
 	o.Name = t.name
-	res.doc, res.err = c.extractor.ExtractKind(ctx, t.kind, "", t.r, t.size, &o)
+	fctx, timed := startFile(ctx, c.timeout, t.unpacked)
+	res.doc, res.err = c.extractor.ExtractKind(fctx, t.kind, "", t.r, t.size, &o)
+	if res.err = timed(res.err); res.err != nil {
+		res.doc = nil
+	}
 	if res.doc != nil && t.repaired != "" {
 		res.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, t.repaired)
 	}

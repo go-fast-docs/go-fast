@@ -107,12 +107,14 @@ const OWN = new Set(['format', 'password', 'timeout', 'workers', 'signal']);
 // be read by every user of the machine, the environment only by its own.
 const PASSWORD_ENV = 'GOFAST_NODE_PASSWORD';
 
-function command(opts, workers) {
+// limit is the command's -timeout; undefined leaves its default.
+function command(opts, workers, limit) {
   const format = opts.format || 'json';
   if (!['json', 'markdown', 'text'].includes(format)) {
     throw new TypeError(`format ${JSON.stringify(format)}: json, markdown or text`);
   }
   const args = ['-envelope', '-quiet', '-format', format, '-j', String(workers)];
+  if (limit !== undefined) args.push(`-timeout=${limit}`);
   for (const [name, value] of Object.entries(opts)) {
     if (OWN.has(name)) continue;
     if (!(name in OPTIONS)) {
@@ -195,6 +197,9 @@ function runOne(cmd, input, opts, what) {
   });
 }
 
+// A call with a timeout of its own has no other limit of time.
+const callLimit = (opts) => (opts.timeout === undefined || opts.timeout === null ? undefined : '0');
+
 /**
  * Read one document. Resolves to the document: an object for format
  * "json" (go-fast-core's model), a string for "markdown" and "text".
@@ -203,12 +208,15 @@ function runOne(cmd, input, opts, what) {
  * directory, an archive): read those with extractMany. What is not a
  * failure of reading comes as Node gives it: an AbortError when
  * opts.signal stops the command, and the system's error (code ENOENT,
- * EACCES) when the command cannot be started. The path "-" is
+ * EACCES) when the command cannot be started. The command gives a file
+ * a limit of time (-timeout in gofast -h), and one that passes it is a
+ * LimitExceededError; with opts.timeout (milliseconds) that is the only
+ * limit, over the whole call. The path "-" is
  * not a file's name here, as it is not for the command (its standard
  * input, empty in this package): give a file of that name as "./-".
  */
 async function extract(file, opts = {}) {
-  const cmd = command(opts, 1);
+  const cmd = command(opts, 1, callLimit(opts));
   cmd.args.push('--', String(file));
   return runOne(cmd, null, opts, JSON.stringify(String(file)));
 }
@@ -219,7 +227,7 @@ async function extract(file, opts = {}) {
  * read all of it (larger than maxInputBytes: a LimitExceededError).
  */
 async function extractBytes(data, opts = {}) {
-  const cmd = command(opts, 1);
+  const cmd = command(opts, 1, callLimit(opts));
   cmd.args.push('-');
   return runOne(cmd, Buffer.from(data), opts, 'the data');
 }
@@ -229,7 +237,11 @@ async function extractBytes(data, opts = {}) {
  * Yields a result for each document as it is read, in the order of the
  * paths given: { path, ok, document } or { path, ok: false, error } or
  * { path, ok: false, skipped } (a reason: what gave no document and is
- * not a failure, such as a picture in an archive). Leaving the loop early
+ * not a failure, such as a picture in an archive). opts.timeout is the
+ * longest one file may take, in milliseconds, with the files embedded in
+ * it (a member of an archive is a file): one that takes longer is a
+ * result with a LimitExceededError, and the next is read; 0 is no limit,
+ * and the default is the command's. Leaving the loop early
  * stops the command. The generator throws, from the loop, an AbortError
  * when opts.signal stops the command, the system's error when the
  * command cannot be started, and an ExtractError when the command itself
@@ -238,7 +250,8 @@ async function extractBytes(data, opts = {}) {
 async function* extractMany(paths, opts = {}) {
   const names = [...paths].map(String);
   if (names.length === 0) return;
-  const cmd = command(opts, opts.workers || require('node:os').availableParallelism());
+  const limit = opts.timeout === undefined || opts.timeout === null ? undefined : `${Number(opts.timeout).toFixed(6)}ms`;
+  const cmd = command(opts, opts.workers || require('node:os').availableParallelism(), limit);
   const child = spawn(binaryPath(), [...cmd.args, '--', ...names], {
     env: cmd.env, stdio: ['ignore', 'pipe', 'pipe'], signal: opts.signal, windowsHide: true,
   });

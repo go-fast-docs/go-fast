@@ -150,6 +150,22 @@ def test_timeout(tmp_path: Path) -> None:
         gofast.extract(fifo, timeout=0.2)
 
 
+def test_time_limit_of_a_file(tmp_path: Path) -> None:
+    (tmp_path / "a.txt").write_text("A.\n")
+    (tmp_path / "b.txt").write_text("B.\n")
+    # No file is read within a nanosecond.
+    results = list(gofast.extract_many([tmp_path], timeout=1e-9))
+    assert len(results) == 2
+    for r in results:
+        assert isinstance(r.error, gofast.LimitExceeded) and "-timeout" in r.error.message
+    for timeout in (None, 0, 60, 0.5e2):
+        assert [r.ok for r in gofast.extract_many([tmp_path], timeout=timeout)] == [True, True]
+    assert gofast.extract(tmp_path / "a.txt", format="text", timeout=60).strip() == "A."
+    # A call with a timeout of its own has no other limit of time.
+    command = lambda limit: [a for a in gofast._command("json", 1, None, {}, limit)[0] if a.startswith("-timeout")]
+    assert command(None) == [] and command("0") == ["-timeout=0"]
+
+
 def test_command_cannot_be_started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "a.txt").write_text("A.\n")
     monkeypatch.setenv("GOFAST_BINARY", str(tmp_path / "no-such-gofast"))
