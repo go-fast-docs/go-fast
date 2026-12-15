@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,11 +13,28 @@ import (
 	gofastcore "github.com/go-fast-docs/go-fast-core"
 )
 
+// endInTime makes certain, for one test, that a limit of a nanosecond has
+// passed when the reading of a file begins: startFile gets the context once
+// it is done. Else a timer ends it, later than the limit where the clock
+// moves in steps (Windows) or the machine is busy, and a small file is read
+// before that.
+func endInTime(t *testing.T) {
+	old := withTimeout
+	withTimeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+		ctx, cancel := old(ctx, limit)
+		if limit <= time.Nanosecond {
+			<-ctx.Done()
+		}
+		return ctx, cancel
+	}
+	t.Cleanup(func() { withTimeout = old })
+}
+
 // -timeout: a file that takes longer fails with a line that names it and
 // the limit, and writes nothing; the next is read; a member of an archive
-// is a file; 0 is no limit. No file is read within a nanosecond, so this
-// depends on no machine.
+// is a file; 0 is no limit.
 func TestTimeout(t *testing.T) {
+	endInTime(t)
 	dir := t.TempDir()
 	page, rtf, archive := filepath.Join(dir, "a.html"), filepath.Join(dir, "b.rtf"), filepath.Join(dir, "c.zip")
 	for path, text := range map[string]string{page: "<p>one</p>", rtf: `{\rtf1 two\par}`} {
@@ -66,6 +84,10 @@ func TestStartFile(t *testing.T) {
 	_, done := startFile(t.Context(), time.Hour, 0)
 	if err := done(other); err != other {
 		t.Errorf("within the limit: %v", err)
+	}
+	_, done = startFile(t.Context(), time.Hour, 0)
+	if err := done(fmt.Errorf("a part: %w", context.DeadlineExceeded)); !errors.Is(err, gofastcore.ErrLimitExceeded) || !strings.Contains(err.Error(), "1h0m0s") {
+		t.Errorf("past the limit, before the context says so: %v", err)
 	}
 	ctx, done := startFile(t.Context(), time.Nanosecond, 0)
 	<-ctx.Done()
