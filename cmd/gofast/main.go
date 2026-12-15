@@ -109,7 +109,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		charset     = flags.String("charset", "", "the character set (shift_jis, gbk, windows-1250, ...) of text that declares none and whose set is not recognised from its bytes: such text files are refused without it, and text in messages has U+FFFD. It never overrides a set the input declares or one recognised from its bytes; the -charset of gofasthtml and gofastxml is another thing, the encoding of every input, which does")
 		maxInput    = flags.Int64("max-input-bytes", 0, "size of a file read, or of an archive member (0: each library's default; -1: no limit); also the bound on standard input and pipes, which are read into memory (0: 1 GiB)")
 		maxDecoded  = flags.Int64("max-decoded-bytes", 0, "decompressed bytes read from a file and the files embedded in it; each library counts what its format expands (0: each library's default; -1: no limit)")
-		maxText     = flags.Int64("max-text-bytes", 0, "bytes of text a document and the files embedded in it may hold (0: the default, 256 MiB; -1: no limit)")
+		maxText     = flags.Int64("max-text-bytes", 0, "bytes of text a document and the files embedded in it may hold (0: the default, 256 MiB and 8 times the size of the file; -1: no limit)")
 		maxDepth    = flags.Int("max-depth", 0, "how deeply archives inside archives, and embedded documents, are followed (0: the default, 4). The -max-depth of gofasthtml is another thing, how deeply elements may nest, which this command leaves at its default")
 		maxMember   = flags.Int64("max-member-bytes", 0, "bytes of one archive member decompressed (0: the default, 1 GiB; -1: no limit)")
 		maxArchive  = flags.Int64("max-archive-bytes", 0, "bytes decompressed from one archive and the archives in it (0: the default, 64 GiB; -1: no limit)")
@@ -719,7 +719,6 @@ type writer struct {
 	created   bool // the -o file did not exist before this run
 	err       error
 	jsonOpts  *gofastcore.JSONOptions // indented for one input, else (or with -children=separate) one line per document
-	buf       []byte                  // the JSON of a document; see jsonBufferLimit
 }
 
 func newWriter(c *config, stdout, stderr io.Writer, single bool) *writer {
@@ -764,9 +763,7 @@ func (w *writer) write(r result) {
 			fmt.Fprintf(w.stderr, "%s: %s\n", r.display, r.note)
 		}
 		if w.c.envelope && w.err == nil {
-			w.err = w.envelopeLine(r.display, "skipped", func(b []byte) []byte {
-				return gofastcore.AppendJSONString(b, r.note, nil)
-			})
+			w.err = w.envelopeLine(r.display, "skipped", gofastcore.AppendJSONString(nil, r.note, nil))
 		}
 		return
 	}
@@ -774,13 +771,11 @@ func (w *writer) write(r result) {
 		if !errors.Is(r.err, context.Canceled) {
 			fmt.Fprintf(w.stderr, "%s: %v\n", r.display, r.err)
 			if w.c.envelope && w.err == nil {
-				w.err = w.envelopeLine(r.display, "error", func(b []byte) []byte {
-					b = append(b, `{"kind":`...)
-					b = gofastcore.AppendJSONString(b, errorKind(r.err), nil)
-					b = append(b, `,"message":`...)
-					b = gofastcore.AppendJSONString(b, r.err.Error(), nil)
-					return append(b, '}')
-				})
+				b := append([]byte(nil), `{"kind":`...)
+				b = gofastcore.AppendJSONString(b, errorKind(r.err), nil)
+				b = append(b, `,"message":`...)
+				b = gofastcore.AppendJSONString(b, r.err.Error(), nil)
+				w.err = w.envelopeLine(r.display, "error", append(b, '}'))
 			}
 		}
 		w.failures++
@@ -792,7 +787,7 @@ func (w *writer) write(r result) {
 	}
 	w.documents++
 	if !w.c.quiet {
-		if note := r.doc.Remarks(); note != "" {
+		if note := r.doc.Remarks("-max-archive-bytes=Extractor.MaxArchiveBytes", "-max-decoded-bytes", "-max-text-bytes"); note != "" {
 			fmt.Fprintf(w.stderr, "%s: %s\n", r.display, note)
 		}
 	}
@@ -815,7 +810,7 @@ func (w *writer) write(r result) {
 // documents of their own, each traced to its place (Source.Origin): a
 // JSON line each, and in text and Markdown after a blank line, the first
 // line naming the child and its parent.
-func (w *writer) render(out io.Writer, r result, between bool) error {
+func (w *writer) render(out *bufio.Writer, r result, between bool) error {
 	if w.c.envelope {
 		docs := []*gofastcore.Document{r.doc}
 		if w.c.separate {
@@ -846,19 +841,13 @@ func (w *writer) render(out io.Writer, r result, between bool) error {
 
 // renderOne writes one document; between says whether to separate it,
 // under its display name, from the documents before it in one stream.
-func (w *writer) renderOne(out io.Writer, doc *gofastcore.Document, display string, between bool) error {
+func (w *writer) renderOne(out *bufio.Writer, doc *gofastcore.Document, display string, between bool) error {
 	switch w.c.format {
 	case "json":
-		var err error
-		w.buf, err = doc.AppendJSON(w.buf[:0], w.jsonOpts)
-		if err == nil {
-			w.buf = append(w.buf, '\n')
-			_, err = out.Write(w.buf)
+		if err := doc.WriteJSON(out, w.jsonOpts); err != nil {
+			return err
 		}
-		if cap(w.buf) > jsonBufferLimit {
-			w.buf = nil
-		}
-		return err
+		return out.WriteByte('\n')
 	case "markdown":
 		if between && !w.single {
 			if w.written > 0 {
@@ -891,13 +880,14 @@ func (w *writer) renderOne(out io.Writer, doc *gofastcore.Document, display stri
 // string.
 func (w *writer) envelopeDocument(path string, doc *gofastcore.Document) error {
 	if w.c.format == "json" {
-		return w.envelopeLine(path, "document", func(b []byte) []byte {
-			b, err := doc.AppendJSON(b, nil)
-			if err != nil {
-				w.err = err
-			}
-			return b
-		})
+		if err := w.envelopeStart(path, "document"); err != nil {
+			return err
+		}
+		if err := doc.WriteJSON(w.out, nil); err != nil {
+			return err
+		}
+		_, err := w.out.WriteString("}\n")
+		return err
 	}
 	var sb strings.Builder
 	var err error
@@ -909,29 +899,29 @@ func (w *writer) envelopeDocument(path string, doc *gofastcore.Document) error {
 	if err != nil {
 		return err
 	}
-	return w.envelopeLine(path, w.c.format, func(b []byte) []byte {
-		return gofastcore.AppendJSONString(b, sb.String(), nil)
-	})
+	return w.envelopeLine(path, w.c.format, gofastcore.AppendJSONString(nil, sb.String(), nil))
 }
 
-// envelopeLine writes {"path":path,"key":value} and a line end, value
-// appended by add, to the output.
-func (w *writer) envelopeLine(path, key string, add func([]byte) []byte) error {
+// envelopeLine writes {"path":path,"key":value} and a line end to the
+// output.
+func (w *writer) envelopeLine(path, key string, value []byte) error {
 	if w.out == nil {
 		return nil
 	}
-	b := append(w.buf[:0], `{"path":`...)
-	b = gofastcore.AppendJSONString(b, path, nil)
-	b = append(b, ',', '"')
-	b = append(b, key...)
-	b = append(b, '"', ':')
-	b = add(b)
-	b = append(b, '}', '\n')
-	_, err := w.out.Write(b)
-	w.buf = b
-	if cap(w.buf) > jsonBufferLimit {
-		w.buf = nil
+	if err := w.envelopeStart(path, key); err != nil {
+		return err
 	}
+	_, err := w.out.Write(append(value, '}', '\n'))
+	return err
+}
+
+// envelopeStart writes what comes before the value of an envelope line.
+func (w *writer) envelopeStart(path, key string) error {
+	b := append([]byte(nil), `{"path":`...)
+	b = gofastcore.AppendJSONString(b, path, nil)
+	b = append(b, `,"`...)
+	b = append(b, key...)
+	_, err := w.out.Write(append(b, `":`...))
 	return err
 }
 
@@ -961,13 +951,6 @@ func errorKind(err error) string {
 	}
 	return "failed"
 }
-
-// jsonBufferLimit is the largest JSON buffer kept from one document to
-// the next. Each goroutine that writes JSON appends a document's JSON to a
-// buffer of its own, reused for every document it writes; a buffer larger
-// than this after a document is dropped, so that one huge document does
-// not hold its memory for the rest of the run.
-const jsonBufferLimit = 64 << 20 // 64 MiB
 
 var extensions = map[string]string{"json": ".json", "markdown": ".md", "text": ".txt"}
 

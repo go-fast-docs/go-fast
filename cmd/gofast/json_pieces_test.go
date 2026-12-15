@@ -1,0 +1,65 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/go-fast-docs/go-fast-core"
+)
+
+// pieces keeps what is written to it, and the size of the largest write.
+type pieces struct {
+	bytes.Buffer
+	largest int
+}
+
+func (p *pieces) Write(b []byte) (int, error) {
+	p.largest = max(p.largest, len(b))
+	return p.Buffer.Write(b)
+}
+
+// The command writes a document's JSON as it goes (go-fast-core's
+// Document.WriteJSON), never made whole beside the document: for a large
+// document the JSON made whole took more memory than the document. The
+// bytes are those AppendJSON gives, and a newline.
+func TestJSONWrittenInPieces(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "big.html")
+	if err := os.WriteFile(path, []byte(strings.Repeat("<p>A paragraph of the page.</p>\n", 20000)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"-quiet", "-format", "json", "-children=separate"}, {"-quiet", "-format", "json", "-envelope"}} {
+		var out pieces
+		var errs bytes.Buffer
+		if status := run(context.Background(), append(args, path), nil, &out, &errs); status != 0 {
+			t.Fatalf("%v: status %d: %s", args, status, errs.String())
+		}
+		if out.Len() < 1<<20 || out.largest > 1<<17 {
+			t.Errorf("%v: %d bytes of JSON, the largest write %d", args, out.Len(), out.largest)
+		}
+		for line := range bytes.Lines(out.Bytes()) {
+			var l struct {
+				Path     string          `json:"path"`
+				Document json.RawMessage `json:"document"`
+			}
+			raw := line
+			if args[len(args)-1] == "-envelope" {
+				if err := json.Unmarshal(line, &l); err != nil || l.Path != path {
+					t.Fatalf("%v: path %q, error %v", args, l.Path, err)
+				}
+				raw = l.Document
+			}
+			d := new(gofastcore.Document)
+			if err := json.Unmarshal(raw, d); err != nil {
+				t.Fatalf("%v: %v", args, err)
+			}
+			if want, err := d.AppendJSON(nil, nil); err != nil || !bytes.Equal(bytes.TrimSuffix(raw, []byte("\n")), want) {
+				t.Errorf("%v: not the bytes of AppendJSON (%v)", args, err)
+			}
+		}
+	}
+}
