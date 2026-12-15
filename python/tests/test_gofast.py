@@ -150,14 +150,31 @@ def test_timeout(tmp_path: Path) -> None:
         gofast.extract(fifo, timeout=0.2)
 
 
+# A command that writes its arguments beside it and answers as gofast does
+# for a file that takes longer than -timeout: whether a limit has passed in
+# the real one is a matter of the clock.
+LATE = """#!/bin/sh
+printf '%s\\n' "$@" > "$0.args"
+printf '%s\\n' '{"path":"a.txt","error":{"kind":"limit_exceeded","message":"not read within 1ns, the longest one file may take (-timeout)"}}'
+exit 1
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a shell")
+def test_file_past_its_time_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    late = tmp_path / "late"
+    late.write_text(LATE)
+    late.chmod(0o755)
+    monkeypatch.setenv("GOFAST_BINARY", str(late))
+    results = list(gofast.extract_many(["a.txt"], timeout=1e-9))
+    assert len(results) == 1 and isinstance(results[0].error, gofast.LimitExceeded)
+    assert "-timeout" in results[0].error.message
+    assert "-timeout=0.000000001s" in Path(f"{late}.args").read_text().split()
+
+
 def test_time_limit_of_a_file(tmp_path: Path) -> None:
     (tmp_path / "a.txt").write_text("A.\n")
     (tmp_path / "b.txt").write_text("B.\n")
-    # No file is read within a nanosecond.
-    results = list(gofast.extract_many([tmp_path], timeout=1e-9))
-    assert len(results) == 2
-    for r in results:
-        assert isinstance(r.error, gofast.LimitExceeded) and "-timeout" in r.error.message
     for timeout in (None, 0, 60, 0.5e2):
         assert [r.ok for r in gofast.extract_many([tmp_path], timeout=timeout)] == [True, True]
     assert gofast.extract(tmp_path / "a.txt", format="text", timeout=60).strip() == "A."

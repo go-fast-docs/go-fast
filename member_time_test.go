@@ -64,7 +64,9 @@ func TestMemberTime(t *testing.T) {
 		{"big.txt.gz", gz([]byte(big)), nil, "big.txt"},
 	} {
 		for _, pass := range []bool{false, true} {
-			clock := &memberclock.Clock{Limit: time.Hour, Err: late}
+			// A clock that moves by a millisecond each time it is read.
+			var now time.Time
+			clock := &memberclock.Clock{Limit: time.Hour, Err: late, Now: func() time.Time { now = now.Add(time.Millisecond); return now }}
 			ctx := memberclock.With(t.Context(), clock)
 			var got []string
 			var left []Skipped

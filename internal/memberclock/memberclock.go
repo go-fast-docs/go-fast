@@ -17,6 +17,9 @@ type Clock struct {
 	Limit time.Duration
 	// Err is the error of a member that passes Limit.
 	Err error
+	// Now gives the time; nil is time.Now. A test has a clock of its own:
+	// that of a system can move in steps longer than a member takes.
+	Now func() time.Time
 
 	running      bool
 	began        time.Time
@@ -45,7 +48,7 @@ func (c *Clock) Reset() {
 func (c *Clock) Start() {
 	if c != nil {
 		c.Reset()
-		c.running, c.began = true, time.Now()
+		c.running, c.began = true, c.now()
 	}
 }
 
@@ -53,6 +56,13 @@ func (c *Clock) Stop() {
 	if c != nil && c.running {
 		c.used, c.running = c.Used(), false
 	}
+}
+
+func (c *Clock) now() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+	return time.Now()
 }
 
 // Waited leaves d, a time spent waiting for memory others hold, out of
@@ -69,7 +79,7 @@ func (c *Clock) Used() time.Duration {
 	case c == nil:
 		return 0
 	case c.running:
-		return time.Since(c.began) - c.waited
+		return c.now().Sub(c.began) - c.waited
 	}
 	return c.used
 }

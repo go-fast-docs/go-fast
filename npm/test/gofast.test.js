@@ -167,6 +167,33 @@ test('extractBytes rejects when the signal aborts', async () => {
   await assert.rejects(gofast.extract(ENCRYPTED, { signal: AbortSignal.abort() }), { name: 'AbortError' });
 });
 
+// A command that writes its arguments beside it and answers as gofast does
+// for a file that takes longer than -timeout: whether a limit has passed in
+// the real one is a matter of the clock.
+const LATE = `#!/bin/sh
+printf '%s\\n' "$@" > "$0.args"
+printf '%s\\n' '{"path":"a.txt","error":{"kind":"limit_exceeded","message":"not read within 1ns, the longest one file may take (-timeout)"}}'
+exit 1
+`;
+
+test('a file past its time limit', { skip: process.platform === 'win32' && 'needs a shell' }, async () => {
+  const late = path.join(tmp(), 'late');
+  fs.writeFileSync(late, LATE, { mode: 0o755 });
+  const saved = process.env.GOFAST_BINARY;
+  process.env.GOFAST_BINARY = late;
+  try {
+    const results = [];
+    for await (const r of gofast.extractMany(['a.txt'], { timeout: 1e-6 })) results.push(r);
+    assert.equal(results.length, 1);
+    assert.ok(results[0].error instanceof gofast.LimitExceededError);
+    assert.match(results[0].error.message, /-timeout/);
+    assert.ok(fs.readFileSync(`${late}.args`, 'utf8').split('\n').includes('-timeout=0.000001ms'));
+  } finally {
+    if (saved === undefined) delete process.env.GOFAST_BINARY;
+    else process.env.GOFAST_BINARY = saved;
+  }
+});
+
 test('the time limit of a file', async () => {
   const d = tmp();
   fs.writeFileSync(path.join(d, 'a.txt'), 'A.\n');
@@ -176,13 +203,6 @@ test('the time limit of a file', async () => {
     for await (const r of gofast.extractMany([d], { timeout })) results.push(r);
     return results;
   };
-  // No file is read within a nanosecond.
-  const late = await read(1e-6);
-  assert.equal(late.length, 2);
-  for (const r of late) {
-    assert.ok(r.error instanceof gofast.LimitExceededError);
-    assert.match(r.error.message, /-timeout/);
-  }
   for (const timeout of [undefined, null, 0, 60_000, 50_000.5]) {
     assert.deepEqual((await read(timeout)).map((r) => r.ok), [true, true]);
   }
