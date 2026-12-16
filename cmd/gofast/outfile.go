@@ -3,135 +3,109 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
 )
 
-// outFile is a file of -o or -dir. What is written goes to a file beside
-// it, which takes its name once all of it is written (commit), so that an
-// error while writing, a full disk included, leaves no cut document: what
-// was there before stays as it was (abort).
-//
-// What cannot be replaced so is written to directly: what is no regular
-// file (a pipe, /dev/null), and a file whose directory takes no new one.
-type outFile struct {
-	f       *os.File
-	path    string // where it is to be
-	temp    string // where it is written, "" if directly
-	existed bool   // a file was there, which may be replaced
-}
-
-func createOut(name string) (*outFile, error) {
-	o := &outFile{path: name}
-	mode := fs.FileMode(0o666) // less the umask
-	// A file that is there must be one that may be written.
-	switch f, err := os.OpenFile(name, os.O_WRONLY, 0); {
-	case err == nil:
-		info, err := f.Stat()
-		if err != nil {
-			f.Close()
-			return nil, err
-		}
-		if !info.Mode().IsRegular() {
-			o.f = f
-			return o, nil
-		}
-		f.Close()
-		o.existed, mode = true, info.Mode().Perm()
-		// Of a symbolic link, the file it leads to is replaced.
-		if real, err := filepath.EvalSymlinks(name); err == nil {
-			o.path = real
-		}
-	case !errors.Is(err, fs.ErrNotExist):
-		return nil, err
-	}
-	var err error
-	for range 100 {
-		o.temp = filepath.Join(filepath.Dir(o.path), fmt.Sprintf(".gofast-%08x.tmp", rand.Uint32()))
-		if o.f, err = os.OpenFile(o.temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode); !errors.Is(err, fs.ErrExist) {
-			break
-		}
-	}
-	if err == nil {
-		if o.existed {
-			o.f.Chmod(mode) // what the umask took
-		}
-		return o, nil
-	}
-	o.temp = ""
-	if o.existed {
-		o.f, err = os.OpenFile(o.path, os.O_WRONLY|os.O_TRUNC, 0)
-	}
-	if err != nil {
-		var p *fs.PathError
-		if errors.As(err, &p) {
-			p.Path = name // not the name of the file beside it
-		}
-		return nil, err
-	}
-	return o, nil
-}
-
-func (o *outFile) Write(b []byte) (int, error) { return writeOut(o.f, b) }
-
 // writeOut writes to a file. A test puts a full disk in its place.
 var writeOut = func(f *os.File, b []byte) (int, error) { return f.Write(b) }
 
-// commit puts the file in its place. If it cannot, it does as abort and
-// returns why.
-func (o *outFile) commit() error {
-	if err := o.f.Close(); err != nil {
-		o.remove()
-		return err
+// outFile is the file of -o, which holds whole documents and nothing
+// else: after an error while writing, a full disk included, it is cut back
+// to the end of the last whole one.
+type outFile struct {
+	f       *os.File
+	created bool  // the file was not there before this run
+	size    int64 // bytes written
+	whole   int64 // those of whole documents, and of whole lines of -envelope
+}
+
+func createOut(name string) (*outFile, error) {
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	created := err == nil
+	if errors.Is(err, fs.ErrExist) {
+		f, err = os.Create(name)
 	}
-	if o.temp == "" {
-		return nil
+	if err != nil {
+		return nil, err
 	}
-	err := os.Rename(o.temp, o.path)
-	if err != nil && o.existed {
-		// A file that can be written and not replaced, as one mounted by
-		// itself into a container.
-		err = copyOut(o.temp, o.path)
-		os.Remove(o.temp)
-	} else if err != nil {
-		os.Remove(o.temp)
+	return &outFile{f: f, created: created}, nil
+}
+
+func (o *outFile) Write(b []byte) (int, error) {
+	n, err := writeOut(o.f, b)
+	o.size += int64(n)
+	return n, err
+}
+
+// close cuts off what is not whole and closes the file. One that this run
+// made and wrote no document to is removed: no empty file is left where
+// there was none.
+func (o *outFile) close() error {
+	var err error
+	if o.size > o.whole {
+		if info, e := o.f.Stat(); e == nil && info.Mode().IsRegular() { // not a pipe, or /dev/null
+			err = o.f.Truncate(o.whole)
+		}
+	}
+	if e := o.f.Close(); err == nil {
+		err = e
+	}
+	if o.created && o.whole == 0 {
+		os.Remove(o.f.Name())
 	}
 	return err
 }
 
-// abort gives up what was written.
-func (o *outFile) abort() {
-	o.f.Close()
-	o.remove()
+// docFile is a file of -dir, which holds one document. A new one is
+// written beside its place, under another name, and takes its own once it
+// is whole. One that is there is written to directly, as another in its
+// place would not have its owner, its other names (hard links) or its
+// access control list.
+type docFile struct {
+	f          *os.File
+	path, temp string // temp is "" for a file that was there
 }
 
-func (o *outFile) remove() {
-	if o.temp != "" {
-		os.Remove(o.temp)
-	} else if o.existed {
-		os.Truncate(o.path, 0) // written directly: no part of a document stays
+func createDoc(name string) (*docFile, error) {
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_TRUNC, 0)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return &docFile{f: f, path: name}, err
 	}
+	d := &docFile{path: name}
+	for range 100 {
+		d.temp = filepath.Join(filepath.Dir(name), fmt.Sprintf(".gofast-%08x.tmp", rand.Uint32()))
+		if d.f, err = os.OpenFile(d.temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666); !errors.Is(err, fs.ErrExist) {
+			break
+		}
+	}
+	if p := (*fs.PathError)(nil); errors.As(err, &p) {
+		p.Path = name // not the name of the file beside it
+	}
+	return d, err
 }
 
-func copyOut(from, to string) error {
-	src, err := os.Open(from)
-	if err != nil {
-		return err
+func (d *docFile) Write(b []byte) (int, error) { return writeOut(d.f, b) }
+
+// close ends the file: whole, or after the error err, with no part of the
+// document in it. A file that was there is then empty.
+func (d *docFile) close(err error) error {
+	if err != nil && d.temp == "" {
+		d.f.Truncate(0)
 	}
-	defer src.Close()
-	dst, err := os.OpenFile(to, os.O_WRONLY|os.O_TRUNC, 0)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(dst, src)
-	if e := dst.Close(); err == nil {
+	if e := d.f.Close(); err == nil {
 		err = e
 	}
+	if d.temp == "" {
+		return err
+	}
+	if err == nil {
+		err = os.Rename(d.temp, d.path)
+	}
 	if err != nil {
-		os.Truncate(to, 0)
+		os.Remove(d.temp)
 	}
 	return err
 }

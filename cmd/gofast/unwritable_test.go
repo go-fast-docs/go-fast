@@ -2,15 +2,20 @@ package main
 
 import (
 	"context"
+	"encoding"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -122,23 +127,20 @@ func names(t *testing.T, dir string) string {
 	return strings.Join(out, " ")
 }
 
-// A file of -dir or -o is whole or is not there, whatever goes wrong
-// while it is written: here the disk is full after some of it. A file
-// that was there stays as it was.
+// A disk that is full leaves no part of a document: the file of -o is cut
+// back to the whole documents in it, and one of -dir is not there, or
+// empty if it was.
 func TestFullDisk(t *testing.T) {
 	dir := t.TempDir()
-	in := filepath.Join(dir, "a.html")
-	if err := os.WriteFile(in, []byte(strings.Repeat("<p>A paragraph of the page.</p>\n", 10000)), 0o600); err != nil {
-		t.Fatal(err)
+	var in []string
+	for name, n := range map[string]int{"a.html": 10, "b.html": 10_000, "c.html": 10} {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(strings.Repeat("<p>A paragraph of the page.</p>\n", n)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		in = append(in, p)
 	}
-	o := filepath.Join(dir, "out")
-	if err := os.MkdirAll(o, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	old := filepath.Join(o, "old.json")
-	if err := os.WriteFile(old, []byte("as it was"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	slices.Sort(in)
 	write := writeOut
 	defer func() { writeOut = write }()
 	left := 0
@@ -149,27 +151,115 @@ func TestFullDisk(t *testing.T) {
 		}
 		return write(f, b)
 	}
-	for _, args := range [][]string{{"-dir", o}, {"-o", filepath.Join(o, "new.json")}, {"-o", old}} {
+	run := func(args ...string) string {
+		t.Helper()
 		left = 100_000
-		_, errs, status := runCmd(t, "", append(args, in)...)
-		if status != 1 || !strings.Contains(errs, "no space left on device") || strings.Contains(errs, "1 documents") {
+		_, errs, status := runCmd(t, "", args...)
+		if status != 1 || !strings.Contains(errs, "no space left on device") {
 			t.Errorf("%v: status %d, messages %s", args, status, errs)
 		}
-		if got := names(t, o); got != "old.json" {
-			t.Errorf("%v: left %s", args, got)
-		}
-		if b, _ := os.ReadFile(old); string(b) != "as it was" {
-			t.Errorf("%v: the file that was there holds %d bytes", args, len(b))
+		return errs
+	}
+	for _, format := range []string{"json", "markdown", "text"} {
+		o := filepath.Join(dir, "out")
+		for _, there := range []bool{false, true} {
+			os.RemoveAll(o)
+			if err := os.MkdirAll(o, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			all, one := filepath.Join(o, "all"), filepath.Join(o, "b.html"+extensions[format])
+			if there {
+				for _, p := range []string{all, one} {
+					if err := os.WriteFile(p, []byte("as it was"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			// The first document is whole, the second does not fit.
+			run(append([]string{"-format", format, "-o", all}, in...)...)
+			left = 1 << 30
+			both, _, _ := runCmd(t, "", "-format", format, in[0], in[2])
+			got, err := os.ReadFile(all)
+			rest, ok := strings.CutPrefix(both, string(got))
+			if err != nil || len(got) == 0 || !ok || strings.Count(string(got), ".html") != 1 || strings.Count(rest, ".html") != 1 {
+				t.Errorf("-o, %s: %v, not the first document alone:\n%.300s", format, err, got)
+			}
+			// None is whole.
+			os.Remove(all)
+			run("-format", format, "-o", all, in[1])
+			if _, err := os.Stat(all); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("-o, %s: a file with no document is left (%v)", format, err)
+			}
+			if errs := run(append([]string{"-format", format, "-dir", o}, in...)...); !strings.Contains(errs, "1 documents, 2 not read") {
+				t.Errorf("-dir, %s: %s", format, errs)
+			}
+			list := names(t, o)
+			if info, err := os.Stat(one); there && (err != nil || info.Size() != 0) || !there && err == nil {
+				t.Errorf("-dir, %s: %s: the one that did not fit: %v, %v", format, list, info, err)
+			}
+			if strings.Contains(list, ".tmp") {
+				t.Errorf("-dir, %s: left %s", format, list)
+			}
 		}
 	}
-	// With room, the file that was there is replaced and keeps its mode.
-	left = 1 << 30
-	if _, errs, status := runCmd(t, "", "-o", old, in); status != 0 {
-		t.Fatal(errs)
+}
+
+// TestMain runs the command itself in place of the tests where a test
+// says so, to have a process of its own to stop.
+func TestMain(m *testing.M) {
+	if os.Getenv("GOFAST_TEST_COMMAND") == "1" {
+		main()
 	}
-	info, err := os.Stat(old)
-	if err != nil || info.Size() < 100_000 || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
-		t.Errorf("replaced: %v, %v", info, err)
+	os.Exit(m.Run())
+}
+
+// A command that is stopped leaves the documents it has written, with -o
+// as with -dir, by a signal it knows nothing of as well as by the one no
+// program sees.
+func TestStopped(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("signals")
+	}
+	for _, sig := range []os.Signal{syscall.SIGTERM, os.Kill} {
+		for _, flag := range []string{"-o", "-dir"} {
+			dir := t.TempDir()
+			for _, name := range []string{"a.txt", "b.txt"} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte("Hello"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out := filepath.Join(dir, "out")
+			// It waits at its standard input, which does not end.
+			cmd := exec.Command(os.Args[0], "-quiet", flag, out, filepath.Join(dir, "a.txt"), filepath.Join(dir, "b.txt"), "-")
+			cmd.Env = append(os.Environ(), "GOFAST_TEST_COMMAND=1")
+			stdin, err := cmd.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			whole := func() bool {
+				if flag == "-o" {
+					b, _ := os.ReadFile(out)
+					return strings.Count(string(b), "\n") == 2 && strings.HasSuffix(string(b), "\n")
+				}
+				list, _ := os.ReadDir(out)
+				return len(list) == 2 && list[0].Name() == "a.txt.json" && list[1].Name() == "b.txt.json"
+			}
+			for range 1000 { // ten seconds, which it never takes
+				if whole() {
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			cmd.Process.Signal(sig)
+			err = cmd.Wait()
+			stdin.Close()
+			if err == nil || !whole() {
+				t.Errorf("%v, %s: %v, the two documents are not there as they were", sig, flag, err)
+			}
+		}
 	}
 }
 
@@ -242,12 +332,24 @@ func TestCanWriteAsWriteJSON(t *testing.T) {
 		"outline": plain(func(d *gofastcore.Document) {
 			d.Outline = []gofastcore.OutlineItem{{Title: "x", Part: 1, Y: math.Inf(1)}}
 		}),
-		"warning":        plain(func(d *gofastcore.Document) { d.Warnings = []gofastcore.Warning{{Code: "x"}} }),
-		"part's kind":    plain(func(d *gofastcore.Document) { d.Parts[1].Kind = 0 }),
-		"part's width":   plain(func(d *gofastcore.Document) { d.Parts[0].Width = math.NaN() }),
-		"part's warning": plain(func(d *gofastcore.Document) { d.Parts[1].Warnings = []gofastcore.Warning{{Code: "x"}} }),
-		"block's kind":   block(func(b *gofastcore.Block) { b.Kind = 0 }),
-		"block's box":    block(func(b *gofastcore.Block) { b.Loc.BBox = gofastcore.Rect{X1: math.Inf(-1)} }),
+		"warning": plain(func(d *gofastcore.Document) { d.Warnings = []gofastcore.Warning{{Code: "x"}} }),
+		"origin": plain(func(d *gofastcore.Document) {
+			d.Source.Origin = &gofastcore.ChildPlace{Loc: gofastcore.Location{BBox: gofastcore.Rect{X0: math.NaN()}}}
+		}),
+		"part's height":      plain(func(d *gofastcore.Document) { d.Parts[1].Height = math.Inf(1) }),
+		"part's kind":        plain(func(d *gofastcore.Document) { d.Parts[1].Kind = 0 }),
+		"part's width":       plain(func(d *gofastcore.Document) { d.Parts[0].Width = math.NaN() }),
+		"part's warning":     plain(func(d *gofastcore.Document) { d.Parts[1].Warnings = []gofastcore.Warning{{Code: "x"}} }),
+		"block's kind":       block(func(b *gofastcore.Block) { b.Kind = 0 }),
+		"first block's kind": plain(func(d *gofastcore.Document) { d.Parts[1].Blocks[0].Kind = 0 }),
+		"block's box":        block(func(b *gofastcore.Block) { b.Loc.BBox = gofastcore.Rect{X1: math.Inf(-1)} }),
+		"row's box": block(func(b *gofastcore.Block) {
+			b.Table.RowLocs = []gofastcore.Location{{BBox: gofastcore.Rect{Y0: math.NaN()}}}
+		}),
+		"column's box": block(func(b *gofastcore.Block) {
+			b.Table.ColLocs = []gofastcore.Location{{BBox: gofastcore.Rect{Y1: math.Inf(1)}}}
+		}),
+		"cell's type": block(func(b *gofastcore.Block) { b.Table.Cells = []gofastcore.CellDetail{{Type: 200}} }),
 		"child": plain(func(d *gofastcore.Document) {
 			d.Children = []*gofastcore.Document{block(func(b *gofastcore.Block) { b.Kind = 0 })}
 		}),
@@ -260,5 +362,42 @@ func TestCanWriteAsWriteJSON(t *testing.T) {
 		if (want == nil) != (name == "sound") {
 			t.Errorf("%s: WriteJSON gives %v", name, want)
 		}
+	}
+}
+
+// What writable looks at is all in a document that JSON may not hold: a
+// number or an enum that a later go-fast-core adds to the model is to be
+// looked at too.
+func TestWritableLooksAtAll(t *testing.T) {
+	var found []string
+	var walk func(path string, x reflect.Type)
+	walk = func(path string, x reflect.Type) {
+		switch {
+		case x == reflect.TypeFor[[]*gofastcore.Document]():
+			// The children, documents too.
+		case x.Implements(reflect.TypeFor[encoding.TextMarshaler]()), x.Kind() == reflect.Float64, x.Kind() == reflect.Float32, x.Kind() == reflect.Interface:
+			found = append(found, strings.TrimSpace(path))
+		case x == reflect.TypeFor[gofastcore.Rect]():
+			found = append(found, strings.TrimSpace(path))
+		case x.Kind() == reflect.Pointer, x.Kind() == reflect.Slice, x.Kind() == reflect.Array, x.Kind() == reflect.Map:
+			walk(path, x.Elem())
+		case x.Kind() == reflect.Struct:
+			for i := range x.NumField() {
+				walk(path+" "+x.Field(i).Name, x.Field(i).Type)
+			}
+		}
+	}
+	walk("", reflect.TypeFor[gofastcore.Document]())
+	want := []string{
+		"Metadata Created", "Metadata Modified", "Outline Y", "Source Origin Loc BBox", "Warnings Severity",
+		"Parts Kind", "Parts Width", "Parts Height", "Parts Warnings Severity",
+		"Parts Blocks Kind", "Parts Blocks Loc BBox", "Parts Blocks Table Cells Type", "Parts Blocks Table RowLocs BBox", "Parts Blocks Table ColLocs BBox",
+		// Display, Origin and Style have a text for every value.
+		"Parts Display", "Parts Blocks Origin", "Parts Blocks Display", "Parts Blocks Spans Style", "Parts Blocks Spans Display", "Parts Blocks Table Display Display",
+	}
+	slices.Sort(found)
+	slices.Sort(want)
+	if !slices.Equal(found, want) {
+		t.Errorf("the model holds\n%q\nand writable knows\n%q", found, want)
 	}
 }

@@ -797,6 +797,7 @@ func (w *writer) write(r result) {
 		}
 		if w.c.envelope && w.err == nil {
 			w.err = w.envelopeLine(r.display, "skipped", gofastcore.AppendJSONString(nil, r.note, nil))
+			w.mark()
 		}
 		return
 	}
@@ -809,6 +810,7 @@ func (w *writer) write(r result) {
 				b = append(b, `,"message":`...)
 				b = gofastcore.AppendJSONString(b, r.err.Error(), nil)
 				w.err = w.envelopeLine(r.display, "error", append(b, '}'))
+				w.mark()
 			}
 		}
 		w.failures++
@@ -833,12 +835,23 @@ func (w *writer) write(r result) {
 		w.documents++
 		return
 	}
-	if err := w.render(w.out, r, true); err != nil {
-		w.err = err
+	w.err = w.render(w.out, r, true)
+	if w.mark(); w.err != nil {
 		return
 	}
 	w.documents++
 	w.written++
+}
+
+// mark has the file of -o hold what was written, up to here whole, unless
+// there was an error: a run that is killed leaves the documents before.
+func (w *writer) mark() {
+	if w.file == nil || w.err != nil {
+		return
+	}
+	if w.err = w.out.Flush(); w.err == nil {
+		w.file.whole = w.file.size
+	}
 }
 
 // render writes a document in the chosen format; between says whether to
@@ -1025,7 +1038,7 @@ func (w *writer) writeFile(r result) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	f, err := createOut(p)
+	f, err := createDoc(p)
 	if err != nil {
 		return err
 	}
@@ -1034,11 +1047,7 @@ func (w *writer) writeFile(r result) error {
 	if e := bw.Flush(); err == nil {
 		err = e
 	}
-	if err != nil {
-		f.abort()
-		return err
-	}
-	if err := f.commit(); err != nil {
+	if err := f.close(err); err != nil {
 		return err
 	}
 	if len(why) > 0 {
@@ -1155,12 +1164,7 @@ func (w *writer) close() error {
 		}
 	}
 	if w.file != nil {
-		// Nothing written (every input failed, or none gave a document):
-		// no empty file is left where there was none.
-		info, serr := w.file.f.Stat()
-		if w.err != nil || !w.file.existed && w.documents == 0 && serr == nil && info.Size() == 0 {
-			w.file.abort()
-		} else if err := w.file.commit(); err != nil {
+		if err := w.file.close(); err != nil && w.err == nil {
 			w.err = err
 		}
 	}
