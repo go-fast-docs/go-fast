@@ -291,7 +291,8 @@ async function extractBytes(data, opts = {}) {
  * when it is interrupted.
  */
 function complete(stderr) {
-  return /(?:^|\n)gofast: \d+ documents, \d+ not read[^\n]*\n$/.test(stderr) && !stderr.includes('gofast: interrupted\n');
+  const [before, last] = ['', ...stderr.split('\n')].slice(-3);
+  return /^gofast: \d+ documents, \d+ not read/.test(last) && before !== 'gofast: interrupted';
 }
 
 /**

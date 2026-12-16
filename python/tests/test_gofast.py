@@ -220,7 +220,8 @@ def test_command_ended_with_status_1(tmp_path: Path, monkeypatch: pytest.MonkeyP
     fake = tmp_path / "fake"
     monkeypatch.setenv("GOFAST_BINARY", str(fake))
     last = "gofast: 1 documents, 1 not read, 2 skipped, in 0.1s"
-    for said, whole in (("b.txt: damaged", False), (f"gofast: interrupted\n{last}", False), (f"b.txt: damaged\n{last}", True)):
+    for said, whole in (("b.txt: damaged", False), (f"gofast: interrupted\n{last}", False), (f"b.txt: damaged\n{last}", True),
+                        (f"gofast: interrupted\nx: no such file\n{last}", True)):
         fake.write_text(f"""#!/bin/sh
 printf '%s\\n' '{{"path":"a.txt","document":{{}}}}' '{{"path":"b.txt","error":{{"kind":"malformed","message":"damaged"}}}}'
 echo '{said}' >&2
@@ -235,6 +236,14 @@ exit 1
         except gofast.ExtractError as e:
             assert not whole and "before it had read every file" in e.message and e.path is None
         assert got == [True, False]
+
+
+def test_batch_to_its_end(tmp_path: Path) -> None:
+    """The real command counts what it read in its last line, which is
+    looked for; a path may hold what it says when it is interrupted."""
+    (tmp_path / "a.txt").write_text("A.\n")
+    results = list(gofast.extract_many([tmp_path / "gofast: interrupted\nx", tmp_path / "a.txt"]))
+    assert [r.ok for r in results] == [False, True]
 
 
 # JSON holds no time with an offset of 24 hours, which this message has.

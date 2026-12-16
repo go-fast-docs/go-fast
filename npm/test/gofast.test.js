@@ -246,7 +246,8 @@ test('the command ended with status 1', { skip: process.platform === 'win32' && 
   process.env.GOFAST_BINARY = fake;
   const last = 'gofast: 1 documents, 1 not read, 2 skipped, in 0.1s';
   try {
-    for (const [said, whole] of [['b.txt: damaged', false], [`gofast: interrupted\n${last}`, false], [`b.txt: damaged\n${last}`, true]]) {
+    for (const [said, whole] of [['b.txt: damaged', false], [`gofast: interrupted\n${last}`, false], [`b.txt: damaged\n${last}`, true],
+      [`gofast: interrupted\nx: no such file\n${last}`, true]]) {
       fs.writeFileSync(fake, `#!/bin/sh
 printf '%s\\n' '{"path":"a.txt","document":{}}' '{"path":"b.txt","error":{"kind":"malformed","message":"damaged"}}'
 echo '${said}' >&2
@@ -264,6 +265,16 @@ exit 1
     if (saved === undefined) delete process.env.GOFAST_BINARY;
     else process.env.GOFAST_BINARY = saved;
   }
+});
+
+// The real command counts what it read in its last line, which is looked
+// for; a path may hold what it says when it is interrupted.
+test('a batch to its end', async () => {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'a.txt'), 'A.\n');
+  const got = [];
+  for await (const r of gofast.extractMany([path.join(d, 'gofast: interrupted\nx'), path.join(d, 'a.txt')])) got.push(r.ok);
+  assert.deepEqual(got, [false, true]);
 });
 
 // JSON holds no time with an offset of 24 hours, which this message has.

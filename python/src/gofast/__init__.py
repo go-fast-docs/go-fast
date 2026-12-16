@@ -255,8 +255,8 @@ def _complete(stderr: str) -> bool:
     its last line then counts them. A status of 1 alone does not say so:
     that is also how Windows ends a process (taskkill), and how the
     command ends when it is interrupted."""
-    return (re.search(r"^gofast: \d+ documents, \d+ not read.*\n\Z", stderr, re.M) is not None
-            and "gofast: interrupted\n" not in stderr)
+    *_, before, last = ["", "", *stderr.split("\n")[:-1]]
+    return re.match(r"gofast: \d+ documents, \d+ not read", last) is not None and before != "gofast: interrupted"
 
 
 def _one(args: list[str], env: dict[str, str] | None, fmt: str, data: bytes | None, timeout: float | None, what: str) -> Any:
