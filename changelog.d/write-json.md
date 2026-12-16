@@ -1,2 +1,0 @@
-- **`gofast` writes the JSON of a document as it goes, not made whole first** (go-fast-core's `Document.WriteJSON`), with `-dir` and `-envelope` too. The JSON was made in a buffer beside the document, which for a large one took more memory than the document: a workbook of 78 MiB (884 MB of JSON), read whole, peaks at 1.4 GiB where it took about 4.5, and an XML file of 154 MiB (1.35 GB) at 2.9 where it took 7 to 8 (4 processors). The bytes are the same.
-  - New `TestJSONWrittenInPieces`; it failed before the change.
