@@ -8,8 +8,8 @@ github.com/go-fast-docs/go-fast-msbin v0.14.0 h1:Z3Q0qGlNOtVFeKOZoYPzzhz2xh5mLVJ
 github.com/go-fast-docs/go-fast-msbin v0.14.0/go.mod h1:N+IFNZMLIBLmUGEWcI/yqLAkujeiz7YiXEngUtnipHA=
 github.com/go-fast-docs/go-fast-odf v0.13.0 h1:sh36i0FUmOSkRsZ01HvPK1AmFxlMQB7gs1OJrUk7MtA=
 github.com/go-fast-docs/go-fast-odf v0.13.0/go.mod h1:zvFivcUM3q/UFxOZUHWiXgpE30PtxMWJmipQ42/11As=
-github.com/go-fast-docs/go-fast-ooxml v0.16.0 h1:gji07kgMBPkAmErOwivl/wOU5Hqx7QcaW7aH4XAUygk=
-github.com/go-fast-docs/go-fast-ooxml v0.16.0/go.mod h1:XGGI+krOvBDjobFYpvT1olDUSU657xplDQSQG9fP6QI=
+github.com/go-fast-docs/go-fast-ooxml v0.16.1 h1:tstuHV/Qdfkwts64tnsMkVOeQXU/aidHKPhKON60u9I=
+github.com/go-fast-docs/go-fast-ooxml v0.16.1/go.mod h1:XGGI+krOvBDjobFYpvT1olDUSU657xplDQSQG9fP6QI=
 github.com/go-fast-docs/go-fast-pdf v0.14.0 h1:2r5eXyVav4BoPcXwsm7jMzpwzbV86u/O7h9o/5WB1V8=
 github.com/go-fast-docs/go-fast-pdf v0.14.0/go.mod h1:fp9n44FE4RVNzkJBQLbgVKoZZQmhMp2/Oc1XiKqsHs0=
 github.com/go-fast-docs/go-fast-rtf v0.13.0 h1:bWN5D3B3P5HrlkStoE6enXv4fTDO3Ij341U9MZe23rY=
