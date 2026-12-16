@@ -194,6 +194,66 @@ test('a file past its time limit', { skip: process.platform === 'win32' && 'need
   }
 });
 
+// A command that answers with a whole line, a line that is not JSON,
+// another whole one, and the start of a line it is killed within.
+const KILLED = `#!/bin/sh
+echo 'x.txt: an earlier failure' >&2
+printf '%s\\n' '{"path":"a.txt","document":{"parts":[]}}'
+printf '%s\\n' '{"path":"b \\"b\\".txt","document":{"parts":[}}'
+printf '%s\\n' 'no line of gofast'
+printf '%s\\n' '{"path":"c.txt","document":{"parts":[]}}'
+printf '%s' '{"path":"d.txt","document":{"par'
+kill -9 $$
+`;
+
+test('output that cannot be read', { skip: process.platform === 'win32' && 'needs a shell' }, async () => {
+  const fake = path.join(tmp(), 'fake');
+  const saved = process.env.GOFAST_BINARY;
+  process.env.GOFAST_BINARY = fake;
+  const isPlain = (p, message) => (e) => {
+    assert.equal(e.constructor, gofast.ExtractError);
+    assert.equal(e.path, p);
+    assert.match(e.message, message);
+    return true;
+  };
+  try {
+    fs.writeFileSync(fake, KILLED, { mode: 0o755 });
+    const got = [];
+    await assert.rejects(async () => {
+      for await (const r of gofast.extractMany(['a.txt', 'b "b".txt', 'c.txt', 'd.txt'])) got.push(r);
+    }, isPlain('d.txt', /SIGKILL/));
+    assert.deepEqual(got.map((r) => [r.path, r.ok]), [['a.txt', true], ['b "b".txt', false], ['', false], ['c.txt', true]]);
+    assert.ok(got.every((r) => r.ok || r.error.constructor === gofast.ExtractError));
+    await assert.rejects(gofast.extract('d.txt'), isPlain('d.txt', /SIGKILL/));
+    for (const line of ['{"path":"d.txt","document":{"par', '', '[1]', 'null', '{"path":"d.txt"}']) {
+      fs.writeFileSync(fake, `#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '${line}'\n`, { mode: 0o755 });
+      await assert.rejects(gofast.extract('d.txt'), gofast.ExtractError);
+      await assert.rejects(gofast.extractBytes(Buffer.from('x')), gofast.ExtractError);
+    }
+  } finally {
+    if (saved === undefined) delete process.env.GOFAST_BINARY;
+    else process.env.GOFAST_BINARY = saved;
+  }
+});
+
+// JSON holds no time with an offset of 24 hours, which this message has.
+const NO_JSON = 'From: a@example.com\nDate: Thu, 1 Feb 2024 10:00:00 +2400\nSubject: x\n\n' + 'A line of the message.\n'.repeat(20000);
+
+test('a document that cannot be written', async () => {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'a.txt'), 'A.\n');
+  fs.writeFileSync(path.join(d, 'b.eml'), NO_JSON);
+  fs.writeFileSync(path.join(d, 'c.txt'), 'C.\n');
+  const results = [];
+  for await (const r of gofast.extractMany([d])) results.push(r);
+  assert.deepEqual(results.map((r) => r.ok), [true, false, true]);
+  assert.equal(results[1].path, path.join(d, 'b.eml'));
+  assert.match(results[1].error.message, /cannot be written as JSON/);
+  await assert.rejects(gofast.extract(path.join(d, 'b.eml')), gofast.ExtractError);
+  await assert.rejects(gofast.extractBytes(Buffer.from(NO_JSON)), gofast.ExtractError);
+  assert.match(await gofast.extract(path.join(d, 'b.eml'), { format: 'text' }), /A line of the message/);
+});
+
 test('the time limit of a file', async () => {
   const d = tmp();
   fs.writeFileSync(path.join(d, 'a.txt'), 'A.\n');

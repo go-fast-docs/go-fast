@@ -6,7 +6,6 @@
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const readline = require('node:readline');
 
 const PLATFORMS = {
   'linux-x64': '@go-fast-docs/linux-x64',
@@ -144,14 +143,78 @@ function command(opts, workers, limit) {
   return { format, args, env };
 }
 
-function decode(line, format, stderr = '') {
-  const rec = JSON.parse(line);
-  if (rec.error) return { path: rec.path, ok: false, error: errorOf(rec.path, rec.error, stderr) };
-  if ('skipped' in rec) return { path: rec.path, ok: false, skipped: rec.skipped };
-  return { path: rec.path, ok: true, document: rec[format === 'json' ? 'document' : format] };
+// The result a line of the command (a Buffer) is. A line that is none,
+// which no line is unless the command is at fault or the line is longer
+// than a string can be, is a result with an ExtractError, of the path the
+// line names, or else the one given.
+function decode(line, format, stderr = '', given = null) {
+  try {
+    const rec = JSON.parse(line.toString('utf8'));
+    if (rec.error) return { path: rec.path, ok: false, error: errorOf(rec.path, rec.error, stderr) };
+    if ('skipped' in rec) return { path: rec.path, ok: false, skipped: rec.skipped };
+    const key = format === 'json' ? 'document' : format;
+    if (!(key in rec)) throw new Error(`no ${key} in it`);
+    return { path: rec.path, ok: true, document: rec[key] };
+  } catch (e) {
+    const p = pathOf(line) ?? given;
+    return { path: p ?? '', ok: false, error: new ExtractError(`gofast wrote a line that cannot be read: ${e.message}`, { path: p, stderr }) };
+  }
 }
 
-function runOne(cmd, input, opts, what) {
+// The path a line begins with, if it holds that much; else null.
+function pathOf(line) {
+  const m = /^\{"path":("(?:[^"\\]|\\.)*")/.exec(line.subarray(0, 1 << 20).toString('utf8'));
+  try {
+    return m ? JSON.parse(m[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
+// The lines of a stream of Buffers, as Buffers without their line end,
+// and whether each has one: the last has none if the command was stopped
+// while it wrote it.
+async function* linesOf(stream) {
+  let held = [];
+  for await (const chunk of stream) {
+    let from = 0;
+    for (let at = chunk.indexOf(10); at >= 0; at = chunk.indexOf(10, from)) {
+      held.push(chunk.subarray(from, at));
+      yield { line: Buffer.concat(held), whole: true };
+      held = [];
+      from = at + 1;
+    }
+    if (from < chunk.length) held.push(chunk.subarray(from));
+  }
+  if (held.length > 0) yield { line: Buffer.concat(held), whole: false };
+}
+
+const ended = (code, signal) => (signal ? `gofast ended with ${signal}` : `gofast ended with status ${code}`);
+
+// The one document in the output of the command, all of it read. It
+// throws what the caller's promise is rejected with.
+function onlyOne(out, stderr, code, signal, cmd, file, what) {
+  // Ended by a signal, it was at work on the one file it was given.
+  if (signal) throw new ExtractError(ended(code, signal), { path: file, stderr });
+  if (code !== 0 && code !== 1) throw new ExtractError(stderr.trim() || ended(code, signal), { stderr });
+  const lines = [];
+  for (let from = 0; from < out.length;) {
+    const at = out.indexOf(10, from);
+    const end = at < 0 ? out.length : at;
+    if (end > from) lines.push(out.subarray(from, end));
+    from = end + 1;
+  }
+  if (lines.length === 0) throw new ExtractError(stderr.trim() || 'gofast wrote nothing', { path: file, stderr });
+  if (lines.length > 1) {
+    throw new RangeError(`${what} gives ${lines.length} documents (an archive, a directory, or children: 'separate'): use extractMany`);
+  }
+  const r = decode(lines[0], cmd.format, stderr, file);
+  if (r.error) throw r.error;
+  if ('skipped' in r) throw new ExtractError(r.skipped, { path: r.path, kind: 'skipped', stderr });
+  return r.document;
+}
+
+function runOne(cmd, input, opts, file, what) {
   return new Promise((resolve, reject) => {
     const child = spawn(binaryPath(), cmd.args, {
       env: cmd.env, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'],
@@ -175,24 +238,12 @@ function runOne(cmd, input, opts, what) {
       child.stdin.end(input);
     }
     child.on('close', (code, signal) => {
-      const stderr = Buffer.concat(err).toString('utf8');
-      if (code !== 0 && code !== 1) {
-        reject(new ExtractError(stderr.trim() || `gofast ended with ${signal || `status ${code}`}`, { stderr }));
-        return;
+      // What is thrown here no caller could catch: it rejects the promise.
+      try {
+        resolve(onlyOne(Buffer.concat(out), Buffer.concat(err).toString('utf8'), code, signal, cmd, file, what));
+      } catch (e) {
+        reject(e);
       }
-      const lines = Buffer.concat(out).toString('utf8').split('\n').filter((l) => l.trim());
-      if (lines.length === 0) {
-        reject(new ExtractError(stderr.trim() || 'gofast wrote nothing', { stderr }));
-        return;
-      }
-      if (lines.length > 1) {
-        reject(new RangeError(`${what} gives ${lines.length} documents (an archive, a directory, or children: 'separate'): use extractMany`));
-        return;
-      }
-      const r = decode(lines[0], cmd.format, stderr);
-      if (r.error) reject(r.error);
-      else if ('skipped' in r) reject(new ExtractError(r.skipped, { path: r.path, kind: 'skipped', stderr }));
-      else resolve(r.document);
     });
   });
 }
@@ -204,7 +255,8 @@ const callLimit = (opts) => (opts.timeout === undefined || opts.timeout === null
  * Read one document. Resolves to the document: an object for format
  * "json" (go-fast-core's model), a string for "markdown" and "text".
  * Rejects with an ExtractError (a subclass naming why) if it cannot be
- * read, and a RangeError for a path that gives several documents (a
+ * read, or if the command is killed before it has written it, and a
+ * RangeError for a path that gives several documents (a
  * directory, an archive): read those with extractMany. What is not a
  * failure of reading comes as Node gives it: an AbortError when
  * opts.signal stops the command, and the system's error (code ENOENT,
@@ -218,7 +270,7 @@ const callLimit = (opts) => (opts.timeout === undefined || opts.timeout === null
 async function extract(file, opts = {}) {
   const cmd = command(opts, 1, callLimit(opts));
   cmd.args.push('--', String(file));
-  return runOne(cmd, null, opts, JSON.stringify(String(file)));
+  return runOne(cmd, null, opts, String(file), JSON.stringify(String(file)));
 }
 
 /**
@@ -229,7 +281,7 @@ async function extract(file, opts = {}) {
 async function extractBytes(data, opts = {}) {
   const cmd = command(opts, 1, callLimit(opts));
   cmd.args.push('-');
-  return runOne(cmd, Buffer.from(data), opts, 'the data');
+  return runOne(cmd, Buffer.from(data), opts, '-', 'the data');
 }
 
 /**
@@ -245,7 +297,8 @@ async function extractBytes(data, opts = {}) {
  * stops the command. The generator throws, from the loop, an AbortError
  * when opts.signal stops the command, the system's error when the
  * command cannot be started, and an ExtractError when the command itself
- * fails.
+ * fails or is killed: the results before it are whole, and its path is
+ * that of the document the output is cut off in, if it is.
  */
 async function* extractMany(paths, opts = {}) {
   const names = [...paths].map(String);
@@ -269,13 +322,19 @@ async function* extractMany(paths, opts = {}) {
   closed.catch(() => {});
   let finished = false;
   try {
-    for await (const line of readline.createInterface({ input: child.stdout, crlfDelay: Infinity })) {
-      if (line.trim()) yield decode(line, cmd.format);
+    let cut = null; // the line the command was writing when it ended
+    for await (const { line, whole } of linesOf(child.stdout)) {
+      if (!whole) cut = line;
+      else if (line.length > 0) yield decode(line, cmd.format);
     }
     const { code, signal } = await closed;
     finished = true;
-    if (code !== 0 && code !== 1) {
-      throw new ExtractError(tail.trim() || `gofast ended with ${signal || `status ${code}`}`, { stderr: tail });
+    if (cut || (code !== 0 && code !== 1)) {
+      // What it wrote on standard error may be about the files before.
+      let message = ended(code, signal);
+      if (cut) message += '; its output is cut off within this document';
+      else if (!signal) message = tail.trim() || message;
+      throw new ExtractError(message, { path: cut ? pathOf(cut) : null, stderr: tail });
     }
   } finally {
     if (!finished && child.exitCode === null) {
