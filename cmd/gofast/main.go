@@ -668,6 +668,13 @@ func (c *config) extract(ctx context.Context, t task) (res result) {
 	if res.doc != nil && t.repaired != "" {
 		res.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, t.repaired)
 	}
+	if res.doc != nil && c.format == "json" {
+		// A document that cannot be written fails by itself, as one that
+		// cannot be read, and nothing of it goes out.
+		if err := canWrite(res.doc); err != nil {
+			res.doc, res.err = nil, fmt.Errorf("the document cannot be written as JSON: %w", err)
+		}
+	}
 	return res
 }
 
@@ -740,7 +747,7 @@ type writer struct {
 	c         *config
 	stderr    io.Writer
 	out       *bufio.Writer
-	file      *os.File
+	file      *outFile // -o
 	single    bool
 	written   int
 	documents int
@@ -749,7 +756,6 @@ type writer struct {
 	status    int
 	paths     map[string]string // files written under -dir: by pathKey, the path as written
 	closed    bool
-	created   bool // the -o file did not exist before this run
 	err       error
 	jsonOpts  *gofastcore.JSONOptions // indented for one input, else (or with -children=separate) one line per document
 }
@@ -762,13 +768,7 @@ func newWriter(c *config, stdout, stderr io.Writer, single bool) *writer {
 	switch {
 	case c.dir != "":
 	case c.output != "":
-		// Whether the file is this run's own: one that it made and
-		// wrote no document to is removed when the run ends (close).
-		f, err := os.OpenFile(c.output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
-		w.created = err == nil
-		if errors.Is(err, fs.ErrExist) {
-			f, err = os.Create(c.output)
-		}
+		f, err := createOut(c.output)
 		if err != nil {
 			w.err = err
 			return w
@@ -818,7 +818,6 @@ func (w *writer) write(r result) {
 	if w.err != nil {
 		return
 	}
-	w.documents++
 	if !w.c.quiet {
 		if note := r.doc.Remarks("-max-archive-bytes=Extractor.MaxArchiveBytes", "-max-decoded-bytes", "-max-text-bytes"); note != "" {
 			fmt.Fprintf(w.stderr, "%s: %s\n", r.display, note)
@@ -827,13 +826,18 @@ func (w *writer) write(r result) {
 	if w.c.dir != "" {
 		if err := w.writeFile(r); err != nil {
 			fmt.Fprintf(w.stderr, "%s: %v\n", r.display, err)
+			w.failures++
 			w.status = 1
+			return
 		}
+		w.documents++
 		return
 	}
 	if err := w.render(w.out, r, true); err != nil {
 		w.err = err
+		return
 	}
+	w.documents++
 	w.written++
 }
 
@@ -1021,7 +1025,7 @@ func (w *writer) writeFile(r result) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	f, err := os.Create(p)
+	f, err := createOut(p)
 	if err != nil {
 		return err
 	}
@@ -1030,13 +1034,17 @@ func (w *writer) writeFile(r result) error {
 	if e := bw.Flush(); err == nil {
 		err = e
 	}
-	if e := f.Close(); err == nil {
-		err = e
+	if err != nil {
+		f.abort()
+		return err
 	}
-	if err == nil && len(why) > 0 {
+	if err := f.commit(); err != nil {
+		return err
+	}
+	if len(why) > 0 {
 		fmt.Fprintf(w.stderr, "%s: written to %s, as %s\n", r.display, p, strings.Join(why, ", and "))
 	}
-	return err
+	return nil
 }
 
 // maxElement is the longest name, in bytes, that outputPath gives a
@@ -1149,13 +1157,11 @@ func (w *writer) close() error {
 	if w.file != nil {
 		// Nothing written (every input failed, or none gave a document):
 		// no empty file is left where there was none.
-		info, serr := w.file.Stat()
-		empty := w.created && w.documents == 0 && serr == nil && info.Size() == 0
-		if err := w.file.Close(); err != nil && w.err == nil {
+		info, serr := w.file.f.Stat()
+		if w.err != nil || !w.file.existed && w.documents == 0 && serr == nil && info.Size() == 0 {
+			w.file.abort()
+		} else if err := w.file.commit(); err != nil {
 			w.err = err
-		}
-		if empty {
-			os.Remove(w.c.output)
 		}
 	}
 	return w.err
