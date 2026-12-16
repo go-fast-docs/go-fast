@@ -9,7 +9,7 @@ require (
 	github.com/go-fast-docs/go-fast-msbin v0.14.0
 	github.com/go-fast-docs/go-fast-odf v0.13.0
 	github.com/go-fast-docs/go-fast-ooxml v0.16.0
-	github.com/go-fast-docs/go-fast-pdf v0.13.0
+	github.com/go-fast-docs/go-fast-pdf v0.14.0
 	github.com/go-fast-docs/go-fast-rtf v0.13.0
 	github.com/go-fast-docs/go-fast-xml v0.18.0
 )
