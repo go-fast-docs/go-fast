@@ -79,6 +79,7 @@ type config struct {
 	output    string
 	dir       string
 	jobs      int
+	jobsSet   bool          // -j was given
 	timeout   time.Duration // how long one file may take; 0: no limit
 	quiet     bool
 	opts      gofastcore.Options
@@ -100,7 +101,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		format      = flags.String("format", "json", "what to print: json, markdown or text")
 		output      = flags.String("o", "", "write to this file instead of standard output")
 		dir         = flags.String("dir", "", "write each document to a file of its own in this directory, in a tree that mirrors the inputs (name.ext.json, .md or .txt)")
-		jobs        = flags.Int("j", runtime.NumCPU(), "files read at once")
+		jobs        = flags.Int("j", runtime.NumCPU(), "files read at once; with more than one, each is read by one worker. Without -j, one file alone that is not an archive or a mailbox is read with all the processors its library can use")
 		images      = flags.String("images", "meta", "pictures: meta (a block for each, with its place, size and alternative text), data (their bytes too) or none (no block for a picture; its alternative text is kept as a note)")
 		spans       = flags.Bool("spans", false, "report bold, italic and the like, and links, as spans")
 		cells       = flags.Bool("cells", false, "report what the cells of a spreadsheet hold besides what they show: formulas, types and stored values")
@@ -204,11 +205,13 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	c.opts.Child = c.extractor.Child
 	if c.jobs > 1 {
 		// The files are read in parallel: a library that would also
-		// read the pages of one in parallel reads them one at a time.
+		// read the pages of one in parallel reads them one at a time,
+		// but where there is one file only (oneFile).
 		c.opts.Workers = 1
 	}
 	renderFlags.Apply(&c.render)
 	c.separate = renderFlags.Separate()
+	flags.Visit(func(f *flag.Flag) { c.jobsSet = c.jobsSet || f.Name == "j" })
 
 	inputs, status := collect(flags.Args(), stderr, c.envelope)
 	if len(inputs) == 0 {
@@ -317,6 +320,7 @@ type task struct {
 	// Repaired): the document says so with the warning input.repaired.
 	repaired string
 	note     string // the task is this note, reported in its place: something skipped, which is not a failure
+	alone    bool   // nothing else is read: its library may use all the processors
 	input    bool   // the note is of an input (a directory with nothing to read), said whole and under -quiet too
 }
 
@@ -423,10 +427,32 @@ func kindOfFile(p string) (gofast.Kind, bool) {
 	return gofast.Detect(p, "", f, st.Size()), true
 }
 
+// oneFile reports whether inputs hold one file to read and no more,
+// standard input and the only file of a directory included.
+func oneFile(inputs []input) bool {
+	n := 0
+	for _, in := range inputs {
+		if in.err == nil && in.note == "" {
+			n++
+		}
+	}
+	return n == 1
+}
+
+// mailbox reports whether r, which is of kind k, is a mailbox, as
+// go-fast-email tells one: it holds many messages, as an archive holds
+// many files.
+func mailbox(k gofast.Kind, r io.ReaderAt) bool {
+	var head [5]byte
+	n, _ := r.ReadAt(head[:], 0)
+	return k.Library == gofast.LibEmail && string(head[:n]) == "From "
+}
+
 // produce turns the inputs into tasks, in order: a file is one task, an
 // archive one task for each of its members.
 func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, tasks chan<- task, window chan struct{}, mem *memory) {
 	defer close(tasks)
+	alone := !c.jobsSet && oneFile(inputs)
 	seq := 0
 	send := func(t task) bool {
 		select {
@@ -481,7 +507,7 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 		}
 		name := filepath.Base(in.path)
 		if !k.IsArchive() {
-			if !send(task{display: in.path, name: name, rel: in.rel, kind: k, r: r, size: size, done: closeFn}) {
+			if !send(task{display: in.path, name: name, rel: in.rel, kind: k, r: r, size: size, done: closeFn, alone: alone && !mailbox(k, r)}) {
 				return
 			}
 			continue
@@ -607,6 +633,10 @@ func open(in input, stdin io.Reader, maxInput int64) (io.ReaderAt, int64, func()
 	return f, st.Size(), func() { f.Close() }, nil
 }
 
+// extractKind is gofast.Extractor.ExtractKind; a variable so that a test
+// can see the options a file is read with.
+var extractKind = (*gofast.Extractor).ExtractKind
+
 // extract reads one task. The clock of -timeout starts here, when a worker
 // takes the file, and not while the file waits for one; a member of an
 // archive has used what its unpacking took.
@@ -627,8 +657,11 @@ func (c *config) extract(ctx context.Context, t task) (res result) {
 	}()
 	o := c.opts
 	o.Name = t.name
+	if t.alone {
+		o.Workers = 0
+	}
 	fctx, timed := startFile(ctx, c.timeout, t.unpacked)
-	res.doc, res.err = c.extractor.ExtractKind(fctx, t.kind, "", t.r, t.size, &o)
+	res.doc, res.err = extractKind(c.extractor, fctx, t.kind, "", t.r, t.size, &o)
 	if res.err = timed(res.err); res.err != nil {
 		res.doc = nil
 	}
