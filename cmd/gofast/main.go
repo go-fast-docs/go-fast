@@ -62,6 +62,7 @@ import (
 
 	"github.com/go-fast-docs/go-fast"
 	gofastcore "github.com/go-fast-docs/go-fast-core"
+	"github.com/go-fast-docs/go-fast-core/imagefile"
 	gofastxml "github.com/go-fast-docs/go-fast-xml"
 	"github.com/go-fast-docs/go-fast/internal/memberclock"
 )
@@ -84,8 +85,9 @@ type config struct {
 	quiet     bool
 	opts      gofastcore.Options
 	render    gofastcore.RenderOptions
-	separate  bool // -children=separate
-	envelope  bool // -envelope
+	separate  bool             // -children=separate
+	pictures  *imagefile.Saver // -images files; nil without
+	envelope  bool             // -envelope
 	extractor *gofast.Extractor
 	maxDepth  int
 	maxMemory int64
@@ -102,8 +104,6 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		output      = flags.String("o", "", "write to this file instead of standard output")
 		dir         = flags.String("dir", "", "write each document to a file of its own in this directory, in a tree that mirrors the inputs (name.ext.json, .md or .txt)")
 		jobs        = flags.Int("j", runtime.NumCPU(), "files read at once; with more than one, each is read by one worker. Without -j, one file alone that is not an archive (a gzip file is one) or a mailbox is read with all the processors its library can use")
-		images      = flags.String("images", "meta", "pictures: meta (a block for each, with its place, size and alternative text), data (their bytes too) or none (no block for a picture; its alternative text is kept as a note)")
-		spans       = flags.Bool("spans", false, "report bold, italic and the like, and links, as spans")
 		cells       = flags.Bool("cells", false, "report what the cells of a spreadsheet hold besides what they show: formulas, types and stored values")
 		password    = flags.String("password", "", "password of an encrypted file, and of encrypted files embedded in it")
 		passwordEnv = flags.String("password-env", "", "the name of an environment variable that holds the password, which keeps it off the command line, where other users of the machine can see it")
@@ -123,6 +123,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	)
 	var xmlProfiles fileList
 	flags.Var(&xmlProfiles, "xml-profile", "a go-fast-xml profile file (JSON, see go-fast-xml's PROFILE_FORMAT.md), tried before the built-in profiles and chosen, as they are, by the root element; may be given more than once")
+	gofastcore.AddSpansFlag(flags, "")
+	pictures := imagefile.AddFlags(flags, "with -dir, the folder is images in it")
 	renderFlags := gofastcore.AddRenderFlags(flags)
 	keys := gofastcore.AddKeyFlag(flags)
 	flags.Usage = func() {
@@ -189,17 +191,11 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		}
 		c.extractor.XMLProfiles = append(c.extractor.XMLProfiles, p)
 	}
-	switch *images {
-	case "none":
-		c.opts.Images = gofastcore.ImagesNone
-	case "meta":
-		c.opts.Images = gofastcore.ImagesMeta
-	case "data":
-		c.opts.Images = gofastcore.ImagesData
-	default:
-		return fail("unknown value %q for -images: none, meta or data", *images)
+	var err error
+	if c.opts.Images, c.pictures, err = pictures.Output(imagefile.Target{Format: *format, File: *output, Dir: *dir}, renderFlags); err != nil {
+		return fail("%v", err)
 	}
-	c.opts.Spans, c.opts.Cells, c.opts.Password, c.opts.Keys = *spans, *cells, *password, keys.Keys()
+	c.opts.Spans, c.opts.Cells, c.opts.Password, c.opts.Keys = renderFlags.Spans(*format), *cells, *password, keys.Keys()
 	c.opts.Limits = gofastcore.Limits{MaxInputBytes: *maxInput, MaxDecodedBytes: *maxDecoded, MaxTextBytes: *maxText,
 		MaxDepth: *maxDepth}
 	c.opts.Child = c.extractor.Child
@@ -308,6 +304,7 @@ type task struct {
 	display string // the name messages give it
 	name    string // Source.Name
 	rel     string // its path under -dir
+	file    string // the file it is, "" for standard input and what an archive holds
 	kind    gofast.Kind
 	r       io.ReaderAt
 	size    int64
@@ -510,7 +507,11 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 		}
 		name := filepath.Base(in.path)
 		if !k.IsArchive() {
-			if !send(task{display: in.path, name: name, rel: in.rel, kind: k, r: r, size: size, done: closeFn, alone: alone && !mailbox(k, r)}) {
+			file := in.path
+			if in.std {
+				file = ""
+			}
+			if !send(task{display: in.path, name: name, rel: in.rel, file: file, kind: k, r: r, size: size, done: closeFn, alone: alone && !mailbox(k, r)}) {
 				return
 			}
 			continue
@@ -678,7 +679,38 @@ func (c *config) extract(ctx context.Context, t task) (res result) {
 			res.doc, res.err = nil, fmt.Errorf("the document cannot be written as JSON: %w", err)
 		}
 	}
+	if res.doc != nil && (c.pictures != nil || c.format == "markdown" && t.file != "") {
+		// Before the document waits for its turn, so that what waits holds
+		// no pictures; and before it is written, so that it links to none
+		// that is not there.
+		if err := c.savePictures(res.doc, t); err != nil {
+			res.doc, res.err = nil, err
+		}
+	}
 	return res
+}
+
+// savePictures saves the pictures of doc, those its output has, and puts
+// their addresses in place of their bytes. Those that lie beside a page,
+// it gives the way to them from the output.
+func (c *config) savePictures(doc *gofastcore.Document, t task) error {
+	file, to := "", ""
+	if c.output != "" {
+		to = filepath.Dir(c.output)
+	}
+	if c.dir != "" {
+		var err error
+		if file, err = outputPath(c.dir, t.rel, extensions[c.format]); err != nil {
+			return err
+		}
+		to = filepath.Dir(file)
+	}
+	if c.format == "markdown" && t.file != "" {
+		if err := imagefile.Beside(doc, t.file, to); err != nil {
+			return err
+		}
+	}
+	return c.pictures.Save(doc, file)
 }
 
 // refCount closes an archive's file when its members are all read.

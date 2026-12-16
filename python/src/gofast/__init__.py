@@ -154,7 +154,9 @@ class Result:
 _OPTIONS: dict[str, tuple[str, str]] = {
     "spans": ("spans", "bool"),
     "cells": ("cells", "bool"),
+    "emphasis": ("emphasis", "bool"),
     "images": ("images", "str"),
+    "images_dir": ("images-dir", "str"),
     "children": ("children", "bool_or_str"),
     "furniture": ("furniture", "bool"),
     "stored": ("stored", "bool_or_list"),
@@ -309,7 +311,12 @@ def extract(path: StrPath, *, format: Format = "json", password: str | None = No
     ``password`` opens an encrypted file; it is passed to the command in
     its environment, never on its command line. The other options are
     the command's flags, by name with ``_`` for ``-``: ``spans``,
-    ``cells``, ``images`` (``"none"``, ``"meta"``, ``"data"``),
+    ``cells``, ``images`` (``"none"``, ``"meta"``, ``"data"``,
+    ``"files"``), ``images_dir`` (the folder for ``"files"``, which it
+    stands for: pictures are saved to it, whose files the
+    Markdown links to and the JSON names in ``src``, as they are reached
+    from the working directory), ``emphasis`` (false: no bold, italic
+    and the like in Markdown; ``spans=False`` leaves out links too),
     ``children``, ``furniture``, ``stored``, ``part_markers``,
     ``loc_markers``, ``exclude_display``, ``charset``, ``keys``,
     ``xml_profiles``, ``xml_attributes`` and the limits ``max_input_bytes``,

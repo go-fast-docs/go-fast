@@ -38,6 +38,24 @@ test('extract gives Markdown and text', async () => {
   assert.match(await gofast.extract(p, { format: 'text' }), /Para\./);
 });
 
+test('formatting and pictures in Markdown', async () => {
+  const dir = tmp();
+  const p = path.join(dir, 'a.html');
+  const gif = 'R0lGODlhAQABAAAAACH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  fs.writeFileSync(p, `<p>Some <b>bold</b> <a href="https://example.org">link</a>.</p><img alt="a dot" src="data:image/gif;base64,${gif}">`);
+  assert.equal(await gofast.extract(p, { format: 'markdown' }), 'Some **bold** [link](<https://example.org>).\n\n<!-- image -->\na dot\n');
+  assert.match(await gofast.extract(p, { format: 'markdown', emphasis: false }), /^Some bold \[link\]/);
+  assert.match(await gofast.extract(p, { format: 'markdown', spans: false }), /^Some bold link\./);
+  const imagesDir = path.join(dir, 'pictures');
+  const md = await gofast.extract(p, { format: 'markdown', imagesDir });
+  const [saved, ...others] = fs.readdirSync(imagesDir);
+  assert.deepEqual(others, []);
+  assert.match(saved, /^[0-9a-f]{32}\.gif$/);
+  assert.ok(md.includes('![a dot](') && md.includes(`/${saved})`));
+  const { image } = (await gofast.extract(p, { imagesDir })).parts[0].blocks[1];
+  assert.ok(image.src.endsWith(`/${saved}`) && !('data' in image));
+});
+
 test('extractBytes', async () => {
   const doc = await gofast.extractBytes(Buffer.from('<p>From bytes.</p>'));
   assert.equal(doc.source.name, '-');

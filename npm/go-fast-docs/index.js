@@ -81,7 +81,9 @@ function errorOf(p, err, stderr = '') {
 const OPTIONS = {
   spans: ['spans', 'bool'],
   cells: ['cells', 'bool'],
+  emphasis: ['emphasis', 'bool'],
   images: ['images', 'str'],
+  imagesDir: ['images-dir', 'str'],
   children: ['children', 'boolOrStr'],
   furniture: ['furniture', 'bool'],
   stored: ['stored', 'boolOrList'],

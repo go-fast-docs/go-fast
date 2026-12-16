@@ -24,21 +24,20 @@ var helpDiffers = map[string]struct {
 	"cells":             {[]string{"msbin", "ooxml"}, "they read the cells of workbooks; go-fast-odf's word, spreadsheet, covers those and OpenDocument's"},
 	"charset":           {[]string{"email", "html", "xml"}, "another thing: theirs is for every input, or for text whose set is recognised too; this one is used only where none is declared or recognised, and its help says so"},
 	"format":            {[]string{"pdf"}, "gofastpdf's own words for the same thing; these are those of the seven other commands"},
-	"images":            {[]string{"email", "html", "pdf"}, "go-fast-email's and -html's add what holds for their formats alone; gofastpdf has its own words for the same thing"},
 	"max-decoded-bytes": {[]string{"email", "html", "msbin", "odf", "ooxml", "pdf", "rtf", "xml"}, "each library counts what its own format expands and has a default of its own"},
 	"max-depth":         {[]string{"html"}, "another thing: how deeply elements nest; the help says so"},
 	"max-input-bytes":   {[]string{"html", "xml"}, "each library has a default of its own, and here the flag bounds archive members, standard input and pipes too"},
 	"o":                 {[]string{"pdf"}, "gofastpdf's own words for the same thing; these are those of the seven other commands"},
 	"password":          {[]string{"email", "pdf"}, "a message is not encrypted with a password, only files in it; gofastpdf has its own words for the same thing"},
 	"quiet":             {[]string{"email", "html", "msbin", "odf", "ooxml", "pdf", "rtf", "xml"}, "only this command skips archive members and names a directory with nothing to read"},
-	"spans":             {[]string{"email", "pdf"}, "they add what holds for their formats alone"},
 	"timeout":           {[]string{"email", "html", "msbin", "odf", "ooxml", "pdf", "rtf", "xml"}, "the same sentence, and after it what a file is in an archive, which only this command opens"},
 }
 
 // TestSharedFlagHelp: the flags this command shares with the libraries'
 // commands, at the versions go.mod requires, are described in the same
-// words, but for those of helpDiffers. The flags for the renderers and
-// -key are go-fast-core's own in every command.
+// words, but for those of helpDiffers. The flags for the renderers,
+// -spans, -images, -images-dir and -key are go-fast-core's own in every
+// command.
 func TestSharedFlagHelp(t *testing.T) {
 	own := flagHelp(t, ".")
 	out, err := exec.Command("go", "list", "-m", "-f", "{{.Path}} {{.Dir}}", "all").Output()
