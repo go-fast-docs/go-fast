@@ -26,7 +26,10 @@ func createOut(name string) (*outFile, error) {
 	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 	created := err == nil
 	if errors.Is(err, fs.ErrExist) {
-		f, err = os.Create(name)
+		// For writing only: with a pipe open for reading too, as os.Create
+		// has it, the command would wait for ever on itself once the
+		// pipe's reader had gone.
+		f, err = os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
 	}
 	if err != nil {
 		return nil, err

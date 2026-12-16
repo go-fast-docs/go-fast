@@ -156,6 +156,7 @@ def test_timeout(tmp_path: Path) -> None:
 LATE = """#!/bin/sh
 printf '%s\\n' "$@" > "$0.args"
 printf '%s\\n' '{"path":"a.txt","error":{"kind":"limit_exceeded","message":"not read within 1ns, the longest one file may take (-timeout)"}}'
+echo 'gofast: 0 documents, 1 not read, in 0.0s' >&2
 exit 1
 """
 
@@ -209,6 +210,31 @@ def test_output_that_cannot_be_read(tmp_path: Path, monkeypatch: pytest.MonkeyPa
             gofast.extract("d.txt")
         with pytest.raises(gofast.ExtractError):
             gofast.extract_bytes(b"x")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a shell")
+def test_command_ended_with_status_1(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """As Windows ends a process, and as an interrupt ends the command:
+    between two lines, with the status of a run that failed to read a
+    file. What it says at its end tells them apart."""
+    fake = tmp_path / "fake"
+    monkeypatch.setenv("GOFAST_BINARY", str(fake))
+    last = "gofast: 1 documents, 1 not read, 2 skipped, in 0.1s"
+    for said, whole in (("b.txt: damaged", False), (f"gofast: interrupted\n{last}", False), (f"b.txt: damaged\n{last}", True)):
+        fake.write_text(f"""#!/bin/sh
+printf '%s\\n' '{{"path":"a.txt","document":{{}}}}' '{{"path":"b.txt","error":{{"kind":"malformed","message":"damaged"}}}}'
+echo '{said}' >&2
+exit 1
+""")
+        fake.chmod(0o755)
+        got = []
+        try:
+            for r in gofast.extract_many(["a.txt", "b.txt", "c.txt"]):
+                got.append(r.ok)
+            assert whole
+        except gofast.ExtractError as e:
+            assert not whole and "before it had read every file" in e.message and e.path is None
+        assert got == [True, False]
 
 
 # JSON holds no time with an offset of 24 hours, which this message has.

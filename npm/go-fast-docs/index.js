@@ -285,6 +285,16 @@ async function extractBytes(data, opts = {}) {
 }
 
 /**
+ * Whether the command, with status 1, came to the end of its inputs: its
+ * last line then counts them. A status of 1 alone does not say so: that is
+ * also how Windows ends a process (taskkill), and how the command ends
+ * when it is interrupted.
+ */
+function complete(stderr) {
+  return /(?:^|\n)gofast: \d+ documents, \d+ not read[^\n]*\n$/.test(stderr) && !stderr.includes('gofast: interrupted\n');
+}
+
+/**
  * Read many files, directories and archives with one gofast command.
  * Yields a result for each document as it is read, in the order of the
  * paths given: { path, ok, document } or { path, ok: false, error } or
@@ -305,6 +315,7 @@ async function* extractMany(paths, opts = {}) {
   if (names.length === 0) return;
   const limit = opts.timeout === undefined || opts.timeout === null ? undefined : `${Number(opts.timeout).toFixed(6)}ms`;
   const cmd = command(opts, opts.workers || require('node:os').availableParallelism(), limit);
+  cmd.args.splice(cmd.args.indexOf('-quiet'), 1); // its last line says that it came to the end
   const child = spawn(binaryPath(), [...cmd.args, '--', ...names], {
     env: cmd.env, stdio: ['ignore', 'pipe', 'pipe'], signal: opts.signal, windowsHide: true,
   });
@@ -329,10 +340,11 @@ async function* extractMany(paths, opts = {}) {
     }
     const { code, signal } = await closed;
     finished = true;
-    if (cut || (code !== 0 && code !== 1)) {
+    if (cut || (code !== 0 && !(code === 1 && complete(tail)))) {
       // What it wrote on standard error may be about the files before.
       let message = ended(code, signal);
       if (cut) message += '; its output is cut off within this document';
+      else if (code === 1) message += ' before it had read every file';
       else if (!signal) message = tail.trim() || message;
       throw new ExtractError(message, { path: cut ? pathOf(cut) : null, stderr: tail });
     }

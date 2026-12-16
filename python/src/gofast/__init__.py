@@ -250,6 +250,15 @@ def _ended(returncode: int) -> str:
     return f"gofast exited with status {returncode}"
 
 
+def _complete(stderr: str) -> bool:
+    """Whether the command, with status 1, came to the end of its inputs:
+    its last line then counts them. A status of 1 alone does not say so:
+    that is also how Windows ends a process (taskkill), and how the
+    command ends when it is interrupted."""
+    return (re.search(r"^gofast: \d+ documents, \d+ not read.*\n\Z", stderr, re.M) is not None
+            and "gofast: interrupted\n" not in stderr)
+
+
 def _one(args: list[str], env: dict[str, str] | None, fmt: str, data: bytes | None, timeout: float | None, what: str) -> Any:
     p = subprocess.run(args, input=data, stdin=None if data is not None else subprocess.DEVNULL,
                        capture_output=True, env=env, timeout=timeout or None)
@@ -352,6 +361,7 @@ def extract_many(paths: Iterable[StrPath], *, format: Format = "json", workers: 
         return
     args, env = _command(format, workers or os.cpu_count() or 1, password, options,
                          None if timeout is None else f"{timeout:.9f}s")
+    args.remove("-quiet")  # its last line says that it came to the end
     proc = subprocess.Popen(args + ["--", *names], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, env=env)
     # The command's messages, read as they come so that it never waits on
@@ -375,12 +385,14 @@ def extract_many(paths: Iterable[StrPath], *, format: Format = "json", workers: 
         proc.wait()
         reader.join()
         finished = True
-        if cut is not None or proc.returncode not in (0, 1):
-            stderr = b"".join(tail).decode("utf-8", "replace")
+        stderr = b"".join(tail).decode("utf-8", "replace")
+        if cut is not None or proc.returncode != 0 and not (proc.returncode == 1 and _complete(stderr)):
             # What it wrote there may be about the files before.
             message = _ended(proc.returncode)
             if cut is not None:
                 message += "; its output is cut off within this document"
+            elif proc.returncode == 1:
+                message += " before it had read every file"
             elif proc.returncode > 0:
                 message = stderr.strip() or message
             raise ExtractError(message, path=_path_of(cut or b""), stderr=stderr)

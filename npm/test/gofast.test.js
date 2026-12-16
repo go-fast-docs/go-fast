@@ -173,6 +173,7 @@ test('extractBytes rejects when the signal aborts', async () => {
 const LATE = `#!/bin/sh
 printf '%s\\n' "$@" > "$0.args"
 printf '%s\\n' '{"path":"a.txt","error":{"kind":"limit_exceeded","message":"not read within 1ns, the longest one file may take (-timeout)"}}'
+echo 'gofast: 0 documents, 1 not read, in 0.0s' >&2
 exit 1
 `;
 
@@ -229,6 +230,35 @@ test('output that cannot be read', { skip: process.platform === 'win32' && 'need
       fs.writeFileSync(fake, `#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '${line}'\n`, { mode: 0o755 });
       await assert.rejects(gofast.extract('d.txt'), gofast.ExtractError);
       await assert.rejects(gofast.extractBytes(Buffer.from('x')), gofast.ExtractError);
+    }
+  } finally {
+    if (saved === undefined) delete process.env.GOFAST_BINARY;
+    else process.env.GOFAST_BINARY = saved;
+  }
+});
+
+// As Windows ends a process, and as an interrupt ends the command: between
+// two lines, with the status of a run that failed to read a file. What it
+// says at its end tells them apart.
+test('the command ended with status 1', { skip: process.platform === 'win32' && 'needs a shell' }, async () => {
+  const fake = path.join(tmp(), 'fake');
+  const saved = process.env.GOFAST_BINARY;
+  process.env.GOFAST_BINARY = fake;
+  const last = 'gofast: 1 documents, 1 not read, 2 skipped, in 0.1s';
+  try {
+    for (const [said, whole] of [['b.txt: damaged', false], [`gofast: interrupted\n${last}`, false], [`b.txt: damaged\n${last}`, true]]) {
+      fs.writeFileSync(fake, `#!/bin/sh
+printf '%s\\n' '{"path":"a.txt","document":{}}' '{"path":"b.txt","error":{"kind":"malformed","message":"damaged"}}'
+echo '${said}' >&2
+exit 1
+`, { mode: 0o755 });
+      const got = [];
+      const read = async () => {
+        for await (const r of gofast.extractMany(['a.txt', 'b.txt', 'c.txt'])) got.push(r.ok);
+      };
+      if (whole) await read();
+      else await assert.rejects(read, (e) => e.constructor === gofast.ExtractError && e.path === null && /before it had read every file/.test(e.message));
+      assert.deepEqual(got, [true, false]);
     }
   } finally {
     if (saved === undefined) delete process.env.GOFAST_BINARY;
