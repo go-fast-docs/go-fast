@@ -22,6 +22,7 @@ from __future__ import annotations
 import collections
 import json
 import os
+import re
 import subprocess
 import threading
 from dataclasses import dataclass
@@ -178,10 +179,14 @@ _OPTIONS: dict[str, tuple[str, str]] = {
 _PASSWORD_ENV = "GOFAST_PYTHON_PASSWORD"
 
 
-def _command(fmt: str, workers: int, password: str | None, options: dict[str, Any]) -> tuple[list[str], dict[str, str] | None]:
+def _command(fmt: str, workers: int, password: str | None, options: dict[str, Any],
+             limit: str | None = None) -> tuple[list[str], dict[str, str] | None]:
+    """The command line and the environment; limit is the command's -timeout."""
     if fmt not in ("json", "markdown", "text"):
         raise ValueError(f"format {fmt!r}: json, markdown or text")
     args = [binary_path(), "-envelope", "-quiet", "-format", fmt, "-j", str(workers)]
+    if limit is not None:
+        args.append(f"-timeout={limit}")
     for name, value in options.items():
         if name not in _OPTIONS:
             raise TypeError(f"unknown option {name!r}; the options are: {', '.join(sorted(_OPTIONS))}, password")
@@ -213,25 +218,58 @@ def _command(fmt: str, workers: int, password: str | None, options: dict[str, An
     return args, env
 
 
-def _decode(line: bytes, fmt: str, stderr: str = "") -> Result:
-    rec = json.loads(line)
-    path = rec["path"]
-    if "error" in rec:
-        return Result(path, error=_error(path, rec["error"], stderr))
-    if "skipped" in rec:
-        return Result(path, skipped=rec["skipped"])
-    return Result(path, document=rec["document" if fmt == "json" else fmt])
+def _decode(line: bytes, fmt: str, stderr: str = "", given: str | None = None) -> Result:
+    """The result a line of the command is; an ExtractError for a line
+    that is none, which no line is unless the command is at fault or its
+    output was cut off: of the path the line names, or else given."""
+    try:
+        rec = json.loads(line)
+        path = rec["path"]
+        if "error" in rec:
+            return Result(path, error=_error(path, rec["error"], stderr))
+        if "skipped" in rec:
+            return Result(path, skipped=rec["skipped"])
+        return Result(path, document=rec["document" if fmt == "json" else fmt])
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError) as e:
+        raise ExtractError(f"gofast wrote a line that cannot be read: {e}", path=_path_of(line) or given, stderr=stderr) from e
+
+
+def _path_of(line: bytes) -> str | None:
+    """The path a line begins with, if it holds that much."""
+    m = re.match(rb'\{"path":("(?:[^"\\]|\\.)*")', line)
+    try:
+        return json.loads(m[1]) if m else None
+    except ValueError:
+        return None
+
+
+def _ended(returncode: int) -> str:
+    """How the command ended, when that is not as it should."""
+    if returncode < 0:
+        return f"gofast was ended by signal {-returncode}"
+    return f"gofast exited with status {returncode}"
+
+
+def _complete(stderr: str) -> bool:
+    """Whether the command, with status 1, came to the end of its inputs:
+    its last line then counts them. A status of 1 alone does not say so:
+    that is also how Windows ends a process (taskkill), and how the
+    command ends when it is interrupted."""
+    *_, before, last = ["", "", *stderr.split("\n")[:-1]]
+    return re.match(r"gofast: \d+ documents, \d+ not read", last) is not None and before != "gofast: interrupted"
 
 
 def _one(args: list[str], env: dict[str, str] | None, fmt: str, data: bytes | None, timeout: float | None, what: str) -> Any:
     p = subprocess.run(args, input=data, stdin=None if data is not None else subprocess.DEVNULL,
-                       capture_output=True, env=env, timeout=timeout)
+                       capture_output=True, env=env, timeout=timeout or None)
     stderr = p.stderr.decode("utf-8", "replace")
+    if p.returncode < 0:  # it was at work on the one file it was given
+        raise ExtractError(_ended(p.returncode), path=args[-1], stderr=stderr)
     if p.returncode not in (0, 1):
-        raise ExtractError(stderr.strip() or f"gofast exited with status {p.returncode}", stderr=stderr)
-    results = [_decode(line, fmt, stderr) for line in p.stdout.splitlines() if line.strip()]
+        raise ExtractError(stderr.strip() or _ended(p.returncode), stderr=stderr)
+    results = [_decode(line, fmt, stderr, args[-1]) for line in p.stdout.splitlines() if line.strip()]
     if not results:
-        raise ExtractError(stderr.strip() or "gofast wrote nothing", stderr=stderr)
+        raise ExtractError(stderr.strip() or "gofast wrote nothing", path=args[-1], stderr=stderr)
     if len(results) > 1:
         raise ValueError(f"{what} gives {len(results)} documents (an archive, a directory, or children='separate'): use extract_many")
     r = results[0]
@@ -248,13 +286,19 @@ def extract(path: StrPath, *, format: Format = "json", password: str | None = No
 
     Returns the document: a dict for ``format="json"`` (the model of
     go-fast-core), a string for ``"markdown"`` and ``"text"``. Raises an
-    ``ExtractError`` (a subclass saying why) if it cannot be read, and
+    ``ExtractError`` (a subclass saying why) if it cannot be read, or if the
+    command is killed before it has written it, and
     ``ValueError`` for a path that gives several documents (a directory,
     an archive): read those with ``extract_many``.
 
+    The command gives a file a limit of time (see ``gofast -h``,
+    ``-timeout``); one that passes it raises ``LimitExceeded``. With
+    ``timeout`` (seconds) that is the only limit, over the whole call;
+    ``0`` is no limit, as in ``extract_many``.
+
     Two things are not failures of reading and are raised as Python
-    gives them: ``subprocess.TimeoutExpired`` when ``timeout`` (seconds)
-    passes, the command having been stopped; and ``FileNotFoundError``
+    gives them: ``subprocess.TimeoutExpired`` when ``timeout`` passes,
+    the command having been stopped; and ``FileNotFoundError``
     or ``PermissionError`` (an ``OSError``) when the command cannot be
     started. ``TypeError`` is raised for an option that does not exist.
 
@@ -273,7 +317,7 @@ def extract(path: StrPath, *, format: Format = "json", password: str | None = No
     ``max_member_bytes``, ``max_archive_bytes``, ``max_memory_bytes``
     (see ``gofast -h``).
     """
-    args, env = _command(format, 1, password, options)
+    args, env = _command(format, 1, password, options, None if timeout is None else "0")
     p = os.fspath(path)
     return _one(args + ["--", p], env, format, None, timeout, repr(p))
 
@@ -287,31 +331,37 @@ def extract_bytes(data: bytes, *, format: Format = "json", password: str | None 
     read all of it (larger than ``max_input_bytes``) raises the
     ``ExtractError`` that says why (``LimitExceeded``).
     """
-    args, env = _command(format, 1, password, options)
+    args, env = _command(format, 1, password, options, None if timeout is None else "0")
     return _one(args + ["-"], env, format, bytes(data), timeout, "the data")
 
 
 def extract_many(paths: Iterable[StrPath], *, format: Format = "json", workers: int | None = None,
-                 password: str | None = None, **options: Any) -> Iterator[Result]:
+                 password: str | None = None, timeout: float | None = None, **options: Any) -> Iterator[Result]:
     """Read many files, directories and archives with one gofast command.
 
     Yields a ``Result`` for each document as it is read, in the order of
     the paths given (a directory's files in name order, an archive's
     members in its order). A file that cannot be read is a ``Result`` with
     its ``error``; reading goes on. ``workers`` is how many files are read
-    at once (the command's default: the number of processors). The other
-    arguments are as for ``extract``.
+    at once (the command's default: the number of processors). ``timeout``
+    is the longest one file may take, in seconds, with the files embedded
+    in it (a member of an archive is a file): one that takes longer is a
+    ``Result`` with a ``LimitExceeded``, and the next is read. ``0`` is no
+    limit, and ``None`` the command's default. The other arguments are as
+    for ``extract``.
 
-    Stopping early (leaving the loop) stops the command. There is no
-    ``timeout`` here. ``FileNotFoundError`` or ``PermissionError`` is
+    Stopping early (leaving the loop) stops the command. ``FileNotFoundError`` or ``PermissionError`` is
     raised, at the first result asked for, when the command cannot be
     started, and an ``ExtractError`` at the end when the command itself
-    failed.
+    failed or was killed: the results before it are whole, and its
+    ``path`` is that of the document the output is cut off in, if it is.
     """
     names = [os.fspath(p) for p in paths]
     if not names:
         return
-    args, env = _command(format, workers or os.cpu_count() or 1, password, options)
+    args, env = _command(format, workers or os.cpu_count() or 1, password, options,
+                         None if timeout is None else f"{timeout:.9f}s")
+    args.remove("-quiet")  # its last line says that it came to the end
     proc = subprocess.Popen(args + ["--", *names], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, env=env)
     # The command's messages, read as they come so that it never waits on
@@ -322,15 +372,30 @@ def extract_many(paths: Iterable[StrPath], *, format: Format = "json", workers: 
     finished = False
     try:
         assert proc.stdout is not None
+        cut = None  # the line the command was writing when it ended
         for line in proc.stdout:
-            if line.strip():
-                yield _decode(line, format)
+            if not line.endswith(b"\n"):
+                cut = line
+            elif line.strip():
+                try:
+                    result = _decode(line, format)
+                except ExtractError as e:
+                    result = Result(e.path or "", error=e)
+                yield result
         proc.wait()
         reader.join()
         finished = True
-        if proc.returncode not in (0, 1):
-            stderr = b"".join(tail).decode("utf-8", "replace")
-            raise ExtractError(stderr.strip() or f"gofast exited with status {proc.returncode}", stderr=stderr)
+        stderr = b"".join(tail).decode("utf-8", "replace")
+        if cut is not None or proc.returncode != 0 and not (proc.returncode == 1 and _complete(stderr)):
+            # What it wrote there may be about the files before.
+            message = _ended(proc.returncode)
+            if cut is not None:
+                message += "; its output is cut off within this document"
+            elif proc.returncode == 1:
+                message += " before it had read every file"
+            elif proc.returncode > 0:
+                message = stderr.strip() or message
+            raise ExtractError(message, path=_path_of(cut or b""), stderr=stderr)
     finally:
         if not finished and proc.poll() is None:
             proc.kill()

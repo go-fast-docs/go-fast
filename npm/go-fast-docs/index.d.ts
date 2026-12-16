@@ -8,7 +8,7 @@ export interface Options {
   format?: Format;
   /** Opens an encrypted file; passed to the command in its environment, never on its command line. */
   password?: string;
-  /** Milliseconds before the command is stopped (extract and extractBytes): the promise rejects with an ExtractError. */
+  /** Milliseconds before the command is stopped (extract and extractBytes): the promise rejects with an ExtractError. Without it a file has the command's own limit of time (-timeout in `gofast -h`), and one that passes it gives a LimitExceededError. */
   timeout?: number;
   /** Stops the command when aborted: the promise rejects, or the generator throws, with an AbortError. */
   signal?: AbortSignal;
@@ -44,6 +44,8 @@ export interface Options {
 export interface ManyOptions extends Omit<Options, 'timeout'> {
   /** Files read at once (default: the number of processors). */
   workers?: number;
+  /** The longest one file may take, in milliseconds, with the files embedded in it (a member of an archive is a file): one that takes longer is a result with a LimitExceededError, and the next is read. 0: no limit; default: the command's (-timeout in `gofast -h`). */
+  timeout?: number;
 }
 
 /**
@@ -62,7 +64,7 @@ export type Result =
 /**
  * Read one document: the JSON model, or Markdown or text as a string.
  * Rejects with an ExtractError (a subclass naming why) for a document
- * that cannot be read, a RangeError for a path that gives several, an
+ * that cannot be read or a command that is killed, a RangeError for a path that gives several, an
  * AbortError when `signal` stops the command, and the system's error
  * (code ENOENT, EACCES) when the command cannot be started.
  */
@@ -76,7 +78,8 @@ export function extractBytes(data: Uint8Array | ArrayBuffer, opts: Options & { f
  * as they are read. A file that cannot be read is a result with `error`.
  * The generator throws, from the loop, an AbortError when `signal` stops
  * the command, the system's error (code ENOENT, EACCES) when the command
- * cannot be started, and an ExtractError when the command itself fails.
+ * cannot be started, and an ExtractError when the command itself fails or
+ * is killed: the results before it are whole.
  */
 export function extractMany(paths: Iterable<string>, opts?: ManyOptions): AsyncGenerator<Result, void, undefined>;
 /** The version of the gofast command, as "v0.7.3". */
@@ -87,7 +90,7 @@ export function binaryPath(): string;
 export class ExtractError extends Error {
   /** Why: not_found, malformed, unsupported, password_required, wrong_password, key_required, limit_exceeded, skipped or failed. */
   kind: string;
-  /** The path given, "-" for bytes, null when the command itself failed. */
+  /** The path given, "-" for bytes, null when the command itself failed (for one killed while it wrote or read a document, that document's where it is known). */
   path: string | null;
   /** The command's message. */
   detail: string;

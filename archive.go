@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -24,6 +25,8 @@ import (
 	"github.com/go-fast-docs/go-fast-core/charset"
 	"github.com/go-fast-docs/go-fast-core/inflate"
 	"github.com/go-fast-docs/go-fast-core/ziprecover"
+
+	"github.com/go-fast-docs/go-fast/internal/memberclock"
 )
 
 // Defaults of the bounds on archives.
@@ -147,6 +150,18 @@ type archiveWalker struct {
 	// counting: members are given to fn without their bytes (R nil),
 	// to be counted, and none is decompressed but as the walk must.
 	counting bool
+	// clock is the time a member may take, unpacking and reading, when
+	// the command sets one; nil otherwise.
+	clock *memberclock.Clock
+}
+
+// late says that a member passed the time it may take while it was
+// unpacked, if err, the error of its unpacking, is that.
+func (w *archiveWalker) late(name string, err error) (Skipped, bool) {
+	if w.clock == nil || w.clock.Err == nil || !errors.Is(err, w.clock.Err) {
+		return Skipped{}, false
+	}
+	return Skipped{Path: name, Reason: w.clock.Err.Error(), Limit: true, Err: w.clock.Err}, true
 }
 
 // errBudget stops a walk whose decompression bound is reached.
@@ -197,6 +212,7 @@ func (w *archiveWalker) walkZip(r io.ReaderAt, size int64, fn func(Member) error
 		if err := w.ctx.Err(); err != nil {
 			return err
 		}
+		w.clock.Reset()
 		mode := f.Mode()
 		if f.FileInfo().IsDir() || mode&^0o777 != 0 && !mode.IsRegular() {
 			continue
@@ -259,6 +275,10 @@ func (w *archiveWalker) walkZip(r io.ReaderAt, size int64, fn func(Member) error
 			rc.Close()
 			if w.stops(rerr) {
 				return rerr
+			}
+			if s, ok := w.late(name, rerr); ok {
+				skip(s)
+				continue
 			}
 			if rerr != nil {
 				s := Skipped{Path: name, Reason: rerr.Error(), Err: gofastcore.ErrMalformed}
@@ -338,12 +358,16 @@ func (w *archiveWalker) walkTar(src io.Reader, inPlace bool, fn func(Member) err
 		if err := w.ctx.Err(); err != nil {
 			return err
 		}
+		w.clock.Reset()
+		// In a compressed tar the next member is reached by decompressing
+		// what is left of the one before, also of one that was left out:
+		// that is in no member's time.
 		h, err := tr.Next()
 		if err == io.EOF {
 			return nil
 		}
 		if err != nil {
-			if errors.Is(err, errBudget) {
+			if w.stops(err) {
 				return err
 			}
 			return fmt.Errorf("gofast: tar: %v: %w", err, ErrArchive)
@@ -407,6 +431,10 @@ func (w *archiveWalker) walkTar(src io.Reader, inPlace bool, fn func(Member) err
 			if w.stops(rerr) {
 				return rerr
 			}
+			if s, ok := w.late(name, rerr); ok {
+				skip(s)
+				continue
+			}
 			if rerr != nil {
 				return fmt.Errorf("gofast: tar: %v: %w", rerr, ErrArchive)
 			}
@@ -461,6 +489,10 @@ func (w *archiveWalker) walkGzip(r io.ReaderAt, size int64, name string, fn func
 	}
 	// The stream says nothing of its size: what is read of it is held.
 	m, err := w.readStream(inner, br, size)
+	if s, ok := w.late(inner, err); ok {
+		skip(s)
+		return nil
+	}
 	switch {
 	case err == nil:
 		return fn(m)
@@ -554,6 +586,8 @@ const streamStart = 64 << 20
 // deflate could at most make of the compressed bytes, 1,032 times
 // their number, which for a file of 1 MiB is all a walk may hold.
 func (w *archiveWalker) readStream(name string, src io.Reader, hint int64) (Member, error) {
+	w.clock.Start()
+	defer w.clock.Stop()
 	limit := min(w.maxMember, math.MaxInt64-1)
 	var held int64
 	var releases []func()
@@ -603,6 +637,10 @@ func (w *archiveWalker) readStream(name string, src io.Reader, hint int64) (Memb
 			copy(grown, buf)
 			buf = grown
 		}
+		if err := w.clock.Late(); err != nil {
+			release()
+			return Member{}, err
+		}
 		n, err := src.Read(buf[len(buf):cap(buf)])
 		buf = buf[:len(buf)+n]
 		if err == io.EOF {
@@ -635,6 +673,8 @@ func (w *archiveWalker) readStream(name string, src io.Reader, hint int64) (Memb
 // declared is the size the archive gives it; most is the most it can
 // plausibly be, which is what is held in memory for it and set aside.
 func (w *archiveWalker) read(name string, src io.Reader, declared, most int64, budget bool) (Member, error) {
+	w.clock.Start()
+	defer w.clock.Stop()
 	limit := min(w.maxMember, math.MaxInt64-1)
 	held := min(limit, max(most, 0))
 	release := func() {}
@@ -647,7 +687,7 @@ func (w *archiveWalker) read(name string, src io.Reader, declared, most int64, b
 	}
 	buf := make([]byte, 0, min(held, 64<<20))
 	b := bytesWriter{buf: buf}
-	n, err := io.Copy(&b, io.LimitReader(&budgetReader{r: src, w: w, unbudgeted: !budget}, limit+1))
+	n, err := io.Copy(&b, io.LimitReader(&budgetReader{r: timedReader{src, w.clock}, w: w, unbudgeted: !budget}, limit+1))
 	switch {
 	case err != nil:
 	case n > limit:
@@ -664,6 +704,19 @@ func (w *archiveWalker) read(name string, src io.Reader, declared, most int64, b
 	return Member{Path: name, Size: n, R: bytesReaderAt(b.buf), Release: release, held: held}, nil
 }
 
+// timedReader reads until the member being unpacked has passed its time.
+type timedReader struct {
+	r     io.Reader
+	clock *memberclock.Clock
+}
+
+func (t timedReader) Read(p []byte) (int, error) {
+	if err := t.clock.Late(); err != nil {
+		return 0, err
+	}
+	return t.r.Read(p)
+}
+
 // budgetReader takes what it reads from the walk's decompression bound,
 // unless unbudgeted (when the source already does, as a gzip stream does).
 type budgetReader struct {
@@ -673,6 +726,9 @@ type budgetReader struct {
 }
 
 func (b *budgetReader) Read(p []byte) (int, error) {
+	if err := b.w.ctx.Err(); err != nil {
+		return 0, err
+	}
 	n, err := b.r.Read(p)
 	if !b.unbudgeted {
 		if b.w.left -= int64(n); b.w.left < 0 {
@@ -915,7 +971,15 @@ func (e *Extractor) Walk(ctx context.Context, k Kind, name string, r io.ReaderAt
 		return fmt.Errorf("gofast: %s is not an archive: %w", name, ErrArchive)
 	}
 	w := &archiveWalker{ctx: ctx, maxMember: resolve(e.MaxMemberBytes, DefaultMaxMemberBytes),
-		left: resolve(e.MaxArchiveBytes, DefaultMaxArchiveBytes), hold: opts.Hold}
+		left: resolve(e.MaxArchiveBytes, DefaultMaxArchiveBytes), hold: opts.Hold, clock: memberclock.From(ctx)}
+	if w.clock != nil && w.hold != nil {
+		w.hold = func(n, own int64) (func(), error) {
+			began := time.Now()
+			release, err := opts.Hold(n, own)
+			w.clock.Waited(time.Since(began))
+			return release, err
+		}
+	}
 	maxDepth := int(resolve(int64(opts.MaxDepth), 4))
 	var walk func(k Kind, name, prefix string, r io.ReaderAt, size int64, depth int, parent *nest) error
 	walk = func(k Kind, name, prefix string, r io.ReaderAt, size int64, depth int, parent *nest) error {

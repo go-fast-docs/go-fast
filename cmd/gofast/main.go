@@ -63,6 +63,7 @@ import (
 	"github.com/go-fast-docs/go-fast"
 	gofastcore "github.com/go-fast-docs/go-fast-core"
 	gofastxml "github.com/go-fast-docs/go-fast-xml"
+	"github.com/go-fast-docs/go-fast/internal/memberclock"
 )
 
 func main() {
@@ -78,6 +79,8 @@ type config struct {
 	output    string
 	dir       string
 	jobs      int
+	jobsSet   bool          // -j was given
+	timeout   time.Duration // how long one file may take; 0: no limit
 	quiet     bool
 	opts      gofastcore.Options
 	render    gofastcore.RenderOptions
@@ -98,7 +101,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		format      = flags.String("format", "json", "what to print: json, markdown or text")
 		output      = flags.String("o", "", "write to this file instead of standard output")
 		dir         = flags.String("dir", "", "write each document to a file of its own in this directory, in a tree that mirrors the inputs (name.ext.json, .md or .txt)")
-		jobs        = flags.Int("j", runtime.NumCPU(), "files read at once")
+		jobs        = flags.Int("j", runtime.NumCPU(), "files read at once; with more than one, each is read by one worker. Without -j, one file alone that is not an archive (a gzip file is one) or a mailbox is read with all the processors its library can use")
 		images      = flags.String("images", "meta", "pictures: meta (a block for each, with its place, size and alternative text), data (their bytes too) or none (no block for a picture; its alternative text is kept as a note)")
 		spans       = flags.Bool("spans", false, "report bold, italic and the like, and links, as spans")
 		cells       = flags.Bool("cells", false, "report what the cells of a spreadsheet hold besides what they show: formulas, types and stored values")
@@ -107,12 +110,13 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		charset     = flags.String("charset", "", "the character set (shift_jis, gbk, windows-1250, ...) of text that declares none and whose set is not recognised from its bytes: such text files are refused without it, and text in messages has U+FFFD. It never overrides a set the input declares or one recognised from its bytes; the -charset of gofasthtml and gofastxml is another thing, the encoding of every input, which does")
 		maxInput    = flags.Int64("max-input-bytes", 0, "size of a file read, or of an archive member (0: each library's default; -1: no limit); also the bound on standard input and pipes, which are read into memory (0: 1 GiB)")
 		maxDecoded  = flags.Int64("max-decoded-bytes", 0, "decompressed bytes read from a file and the files embedded in it; each library counts what its format expands (0: each library's default; -1: no limit)")
-		maxText     = flags.Int64("max-text-bytes", 0, "bytes of text a document and the files embedded in it may hold (0: the default, 256 MiB; -1: no limit)")
+		maxText     = flags.Int64("max-text-bytes", 0, "bytes of text a document and the files embedded in it may hold (0: the default, 256 MiB and 8 times the size of the file; -1: no limit)")
 		maxDepth    = flags.Int("max-depth", 0, "how deeply archives inside archives, and embedded documents, are followed (0: the default, 4). The -max-depth of gofasthtml is another thing, how deeply elements may nest, which this command leaves at its default")
 		maxMember   = flags.Int64("max-member-bytes", 0, "bytes of one archive member decompressed (0: the default, 1 GiB; -1: no limit)")
 		maxArchive  = flags.Int64("max-archive-bytes", 0, "bytes decompressed from one archive and the archives in it (0: the default, 64 GiB; -1: no limit)")
 		maxMemory   = flags.Int64("max-memory-bytes", 0, "bytes of decompressed archive members held at once by all the workers together (0: the default, 4 GiB; -1: no limit); one member larger than it is still read, alone")
 		xmlAttrs    = flags.Bool("xml-attributes", true, "in XML read generically (no profile fits), make each attribute a note; -xml-attributes=false leaves them out, for data-style XML")
+		timeout     = flags.Duration("timeout", defaultTimeout, timeoutHelp+". An archive's member is a file. The wait for standard input or a pipe does not count")
 		envelope    = flags.Bool("envelope", false, "for programs: write a JSON line for each document and each failure, in order, naming the path given: {\"path\":...,\"document\":{...}} (with -format markdown or text, \"markdown\" or \"text\" and a string), {\"path\":...,\"error\":{\"kind\":...,\"message\":...}}, or {\"path\":...,\"skipped\":...} for what gave no document and is not a failure (an archive member no library reads, a tar hard link to a member read under its own name, a directory with no file of a known format); messages still go to standard error")
 		quiet       = flags.Bool("quiet", false, "say nothing about files that were read or skipped; failures are still reported, and a directory with no file of a known format is still named")
 		showVersion = flags.Bool("version", false, "print the version and exit")
@@ -156,6 +160,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	if *jobs < 1 {
 		return fail("-j wants at least 1")
 	}
+	if *timeout < 0 {
+		return fail("-timeout wants 0 (no limit) or more, not %v", *timeout)
+	}
 	if *passwordEnv != "" {
 		if *password != "" {
 			return fail("-password and -password-env cannot be used together")
@@ -166,7 +173,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		}
 		*password = v
 	}
-	c := &config{format: *format, output: *output, dir: *dir, jobs: *jobs, quiet: *quiet, envelope: *envelope, maxDepth: *maxDepth,
+	c := &config{format: *format, output: *output, dir: *dir, jobs: *jobs, timeout: *timeout, quiet: *quiet, envelope: *envelope, maxDepth: *maxDepth,
 		maxMemory: *maxMemory, maxInput: *maxInput,
 		extractor: &gofast.Extractor{MaxMemberBytes: *maxMember, MaxArchiveBytes: *maxArchive, Charset: *charset}}
 	if c.maxMemory == 0 {
@@ -198,11 +205,13 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	c.opts.Child = c.extractor.Child
 	if c.jobs > 1 {
 		// The files are read in parallel: a library that would also
-		// read the pages of one in parallel reads them one at a time.
+		// read the pages of one in parallel reads them one at a time,
+		// but where there is one file only (oneFile).
 		c.opts.Workers = 1
 	}
 	renderFlags.Apply(&c.render)
 	c.separate = renderFlags.Separate()
+	flags.Visit(func(f *flag.Flag) { c.jobsSet = c.jobsSet || f.Name == "j" })
 
 	inputs, status := collect(flags.Args(), stderr, c.envelope)
 	if len(inputs) == 0 {
@@ -303,11 +312,15 @@ type task struct {
 	r       io.ReaderAt
 	size    int64
 	done    func() // when the task is finished with r
-	err     error  // the task is this error, reported in its place
+	// unpacked is how long the member took to unpack, which is part of
+	// the time it may take (-timeout).
+	unpacked time.Duration
+	err      error // the task is this error, reported in its place
 	// repaired is what was assumed to read the member (gofast.Member's
 	// Repaired): the document says so with the warning input.repaired.
 	repaired string
 	note     string // the task is this note, reported in its place: something skipped, which is not a failure
+	alone    bool   // nothing else is read: its library may use all the processors
 	input    bool   // the note is of an input (a directory with nothing to read), said whole and under -quiet too
 }
 
@@ -395,6 +408,9 @@ func (c *config) process(ctx context.Context, inputs []input, stdin io.Reader, s
 		if w.skipped > 0 {
 			skipped = fmt.Sprintf(", %d skipped", w.skipped)
 		}
+		// The Python and Node packages read this line, and "gofast:
+		// interrupted" directly before it, to tell a run that came to its
+		// end from one that was ended (_complete and complete there).
 		fmt.Fprintf(stderr, "gofast: %d documents, %d not read%s, in %.1fs\n", w.documents, w.failures, skipped, time.Since(start).Seconds())
 	}
 	return w.status
@@ -414,10 +430,32 @@ func kindOfFile(p string) (gofast.Kind, bool) {
 	return gofast.Detect(p, "", f, st.Size()), true
 }
 
+// oneFile reports whether inputs hold one file to read and no more,
+// standard input and the only file of a directory included.
+func oneFile(inputs []input) bool {
+	n := 0
+	for _, in := range inputs {
+		if in.err == nil && in.note == "" {
+			n++
+		}
+	}
+	return n == 1
+}
+
+// mailbox reports whether r, which is of kind k, is a mailbox, as
+// go-fast-email tells one: it holds many messages, as an archive holds
+// many files.
+func mailbox(k gofast.Kind, r io.ReaderAt) bool {
+	var head [5]byte
+	n, _ := r.ReadAt(head[:], 0)
+	return k.Library == gofast.LibEmail && string(head[:n]) == "From "
+}
+
 // produce turns the inputs into tasks, in order: a file is one task, an
 // archive one task for each of its members.
 func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, tasks chan<- task, window chan struct{}, mem *memory) {
 	defer close(tasks)
+	alone := !c.jobsSet && oneFile(inputs)
 	seq := 0
 	send := func(t task) bool {
 		select {
@@ -472,7 +510,7 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 		}
 		name := filepath.Base(in.path)
 		if !k.IsArchive() {
-			if !send(task{display: in.path, name: name, rel: in.rel, kind: k, r: r, size: size, done: closeFn}) {
+			if !send(task{display: in.path, name: name, rel: in.rel, kind: k, r: r, size: size, done: closeFn, alone: alone && !mailbox(k, r)}) {
 				return
 			}
 			continue
@@ -480,7 +518,14 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 		// The archive's file stays open until its last member is read.
 		refs := &refCount{close: closeFn}
 		refs.add()
-		err = c.extractor.Walk(ctx, k, in.path, r, size, gofast.WalkOptions{MaxDepth: c.maxDepth, Hold: mem.hold},
+		// Unpacking a member is part of the time it may take: the walk
+		// leaves out one that passes it there (memberclock).
+		wctx, clock := ctx, (*memberclock.Clock)(nil)
+		if c.timeout > 0 {
+			clock = &memberclock.Clock{Limit: c.timeout, Err: &timeoutError{c.timeout}}
+			wctx = memberclock.With(ctx, clock)
+		}
+		err = c.extractor.Walk(wctx, k, in.path, r, size, gofast.WalkOptions{MaxDepth: c.maxDepth, Hold: mem.hold},
 			func(m gofast.Member) error {
 				release := m.Release
 				mk := gofast.Detect(m.Path, "", m.R, m.Size)
@@ -498,7 +543,7 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 				}
 				refs.add()
 				ok := send(task{display: in.path + "/" + m.Path, name: name + "/" + m.Path, rel: in.rel + "/" + m.Path,
-					kind: mk, r: m.R, size: m.Size, repaired: m.Repaired, done: func() {
+					kind: mk, r: m.R, size: m.Size, repaired: m.Repaired, unpacked: clock.Used(), done: func() {
 						if release != nil {
 							release()
 						}
@@ -517,6 +562,9 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 					reason += " (" + s.Repaired + ")"
 				}
 				t := task{display: in.path + "/" + s.Path, err: &notRead{reason: reason, kind: s.Err}}
+				if clock != nil && s.Err == clock.Err {
+					t.err = s.Err
+				}
 				if s.Note {
 					t.err, t.note = nil, reason
 				}
@@ -588,7 +636,13 @@ func open(in input, stdin io.Reader, maxInput int64) (io.ReaderAt, int64, func()
 	return f, st.Size(), func() { f.Close() }, nil
 }
 
-// extract reads one task.
+// extractKind is gofast.Extractor.ExtractKind; a variable so that a test
+// can see the options a file is read with.
+var extractKind = (*gofast.Extractor).ExtractKind
+
+// extract reads one task. The clock of -timeout starts here, when a worker
+// takes the file, and not while the file waits for one; a member of an
+// archive has used what its unpacking took.
 func (c *config) extract(ctx context.Context, t task) (res result) {
 	res.task = t
 	if t.done != nil {
@@ -606,9 +660,23 @@ func (c *config) extract(ctx context.Context, t task) (res result) {
 	}()
 	o := c.opts
 	o.Name = t.name
-	res.doc, res.err = c.extractor.ExtractKind(ctx, t.kind, "", t.r, t.size, &o)
+	if t.alone {
+		o.Workers = 0
+	}
+	fctx, timed := startFile(ctx, c.timeout, t.unpacked)
+	res.doc, res.err = extractKind(c.extractor, fctx, t.kind, "", t.r, t.size, &o)
+	if res.err = timed(res.err); res.err != nil {
+		res.doc = nil
+	}
 	if res.doc != nil && t.repaired != "" {
 		res.doc.Warn(gofastcore.SeverityWarning, gofastcore.WarnInputRepaired, t.repaired)
+	}
+	if res.doc != nil && c.format == "json" {
+		// A document that cannot be written fails by itself, as one that
+		// cannot be read, and nothing of it goes out.
+		if err := canWrite(res.doc); err != nil {
+			res.doc, res.err = nil, fmt.Errorf("the document cannot be written as JSON: %w", err)
+		}
 	}
 	return res
 }
@@ -682,7 +750,7 @@ type writer struct {
 	c         *config
 	stderr    io.Writer
 	out       *bufio.Writer
-	file      *os.File
+	file      *outFile // -o
 	single    bool
 	written   int
 	documents int
@@ -691,10 +759,8 @@ type writer struct {
 	status    int
 	paths     map[string]string // files written under -dir: by pathKey, the path as written
 	closed    bool
-	created   bool // the -o file did not exist before this run
 	err       error
 	jsonOpts  *gofastcore.JSONOptions // indented for one input, else (or with -children=separate) one line per document
-	buf       []byte                  // the JSON of a document; see jsonBufferLimit
 }
 
 func newWriter(c *config, stdout, stderr io.Writer, single bool) *writer {
@@ -705,13 +771,7 @@ func newWriter(c *config, stdout, stderr io.Writer, single bool) *writer {
 	switch {
 	case c.dir != "":
 	case c.output != "":
-		// Whether the file is this run's own: one that it made and
-		// wrote no document to is removed when the run ends (close).
-		f, err := os.OpenFile(c.output, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
-		w.created = err == nil
-		if errors.Is(err, fs.ErrExist) {
-			f, err = os.Create(c.output)
-		}
+		f, err := createOut(c.output)
 		if err != nil {
 			w.err = err
 			return w
@@ -739,9 +799,8 @@ func (w *writer) write(r result) {
 			fmt.Fprintf(w.stderr, "%s: %s\n", r.display, r.note)
 		}
 		if w.c.envelope && w.err == nil {
-			w.err = w.envelopeLine(r.display, "skipped", func(b []byte) []byte {
-				return gofastcore.AppendJSONString(b, r.note, nil)
-			})
+			w.err = w.envelopeLine(r.display, "skipped", gofastcore.AppendJSONString(nil, r.note, nil))
+			w.mark()
 		}
 		return
 	}
@@ -749,13 +808,12 @@ func (w *writer) write(r result) {
 		if !errors.Is(r.err, context.Canceled) {
 			fmt.Fprintf(w.stderr, "%s: %v\n", r.display, r.err)
 			if w.c.envelope && w.err == nil {
-				w.err = w.envelopeLine(r.display, "error", func(b []byte) []byte {
-					b = append(b, `{"kind":`...)
-					b = gofastcore.AppendJSONString(b, errorKind(r.err), nil)
-					b = append(b, `,"message":`...)
-					b = gofastcore.AppendJSONString(b, r.err.Error(), nil)
-					return append(b, '}')
-				})
+				b := append([]byte(nil), `{"kind":`...)
+				b = gofastcore.AppendJSONString(b, errorKind(r.err), nil)
+				b = append(b, `,"message":`...)
+				b = gofastcore.AppendJSONString(b, r.err.Error(), nil)
+				w.err = w.envelopeLine(r.display, "error", append(b, '}'))
+				w.mark()
 			}
 		}
 		w.failures++
@@ -765,23 +823,38 @@ func (w *writer) write(r result) {
 	if w.err != nil {
 		return
 	}
-	w.documents++
 	if !w.c.quiet {
-		if note := r.doc.Remarks(); note != "" {
+		if note := r.doc.Remarks("-max-archive-bytes=Extractor.MaxArchiveBytes", "-max-decoded-bytes", "-max-text-bytes"); note != "" {
 			fmt.Fprintf(w.stderr, "%s: %s\n", r.display, note)
 		}
 	}
 	if w.c.dir != "" {
 		if err := w.writeFile(r); err != nil {
 			fmt.Fprintf(w.stderr, "%s: %v\n", r.display, err)
+			w.failures++
 			w.status = 1
+			return
 		}
+		w.documents++
 		return
 	}
-	if err := w.render(w.out, r, true); err != nil {
-		w.err = err
+	w.err = w.render(w.out, r, true)
+	if w.mark(); w.err != nil {
+		return
 	}
+	w.documents++
 	w.written++
+}
+
+// mark has the file of -o hold what was written, up to here whole, unless
+// there was an error: a run that is killed leaves the documents before.
+func (w *writer) mark() {
+	if w.file == nil || w.err != nil {
+		return
+	}
+	if w.err = w.out.Flush(); w.err == nil {
+		w.file.whole = w.file.size
+	}
 }
 
 // render writes a document in the chosen format; between says whether to
@@ -790,7 +863,7 @@ func (w *writer) write(r result) {
 // documents of their own, each traced to its place (Source.Origin): a
 // JSON line each, and in text and Markdown after a blank line, the first
 // line naming the child and its parent.
-func (w *writer) render(out io.Writer, r result, between bool) error {
+func (w *writer) render(out *bufio.Writer, r result, between bool) error {
 	if w.c.envelope {
 		docs := []*gofastcore.Document{r.doc}
 		if w.c.separate {
@@ -821,19 +894,13 @@ func (w *writer) render(out io.Writer, r result, between bool) error {
 
 // renderOne writes one document; between says whether to separate it,
 // under its display name, from the documents before it in one stream.
-func (w *writer) renderOne(out io.Writer, doc *gofastcore.Document, display string, between bool) error {
+func (w *writer) renderOne(out *bufio.Writer, doc *gofastcore.Document, display string, between bool) error {
 	switch w.c.format {
 	case "json":
-		var err error
-		w.buf, err = doc.AppendJSON(w.buf[:0], w.jsonOpts)
-		if err == nil {
-			w.buf = append(w.buf, '\n')
-			_, err = out.Write(w.buf)
+		if err := doc.WriteJSON(out, w.jsonOpts); err != nil {
+			return err
 		}
-		if cap(w.buf) > jsonBufferLimit {
-			w.buf = nil
-		}
-		return err
+		return out.WriteByte('\n')
 	case "markdown":
 		if between && !w.single {
 			if w.written > 0 {
@@ -866,13 +933,14 @@ func (w *writer) renderOne(out io.Writer, doc *gofastcore.Document, display stri
 // string.
 func (w *writer) envelopeDocument(path string, doc *gofastcore.Document) error {
 	if w.c.format == "json" {
-		return w.envelopeLine(path, "document", func(b []byte) []byte {
-			b, err := doc.AppendJSON(b, nil)
-			if err != nil {
-				w.err = err
-			}
-			return b
-		})
+		if err := w.envelopeStart(path, "document"); err != nil {
+			return err
+		}
+		if err := doc.WriteJSON(w.out, nil); err != nil {
+			return err
+		}
+		_, err := w.out.WriteString("}\n")
+		return err
 	}
 	var sb strings.Builder
 	var err error
@@ -884,29 +952,29 @@ func (w *writer) envelopeDocument(path string, doc *gofastcore.Document) error {
 	if err != nil {
 		return err
 	}
-	return w.envelopeLine(path, w.c.format, func(b []byte) []byte {
-		return gofastcore.AppendJSONString(b, sb.String(), nil)
-	})
+	return w.envelopeLine(path, w.c.format, gofastcore.AppendJSONString(nil, sb.String(), nil))
 }
 
-// envelopeLine writes {"path":path,"key":value} and a line end, value
-// appended by add, to the output.
-func (w *writer) envelopeLine(path, key string, add func([]byte) []byte) error {
+// envelopeLine writes {"path":path,"key":value} and a line end to the
+// output.
+func (w *writer) envelopeLine(path, key string, value []byte) error {
 	if w.out == nil {
 		return nil
 	}
-	b := append(w.buf[:0], `{"path":`...)
-	b = gofastcore.AppendJSONString(b, path, nil)
-	b = append(b, ',', '"')
-	b = append(b, key...)
-	b = append(b, '"', ':')
-	b = add(b)
-	b = append(b, '}', '\n')
-	_, err := w.out.Write(b)
-	w.buf = b
-	if cap(w.buf) > jsonBufferLimit {
-		w.buf = nil
+	if err := w.envelopeStart(path, key); err != nil {
+		return err
 	}
+	_, err := w.out.Write(append(value, '}', '\n'))
+	return err
+}
+
+// envelopeStart writes what comes before the value of an envelope line.
+func (w *writer) envelopeStart(path, key string) error {
+	b := append([]byte(nil), `{"path":`...)
+	b = gofastcore.AppendJSONString(b, path, nil)
+	b = append(b, `,"`...)
+	b = append(b, key...)
+	_, err := w.out.Write(append(b, `":`...))
 	return err
 }
 
@@ -936,13 +1004,6 @@ func errorKind(err error) string {
 	}
 	return "failed"
 }
-
-// jsonBufferLimit is the largest JSON buffer kept from one document to
-// the next. Each goroutine that writes JSON appends a document's JSON to a
-// buffer of its own, reused for every document it writes; a buffer larger
-// than this after a document is dropped, so that one huge document does
-// not hold its memory for the rest of the run.
-const jsonBufferLimit = 64 << 20 // 64 MiB
 
 var extensions = map[string]string{"json": ".json", "markdown": ".md", "text": ".txt"}
 
@@ -980,7 +1041,7 @@ func (w *writer) writeFile(r result) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	f, err := os.Create(p)
+	f, err := createDoc(p)
 	if err != nil {
 		return err
 	}
@@ -989,13 +1050,13 @@ func (w *writer) writeFile(r result) error {
 	if e := bw.Flush(); err == nil {
 		err = e
 	}
-	if e := f.Close(); err == nil {
-		err = e
+	if err := f.close(err); err != nil {
+		return err
 	}
-	if err == nil && len(why) > 0 {
+	if len(why) > 0 {
 		fmt.Fprintf(w.stderr, "%s: written to %s, as %s\n", r.display, p, strings.Join(why, ", and "))
 	}
-	return err
+	return nil
 }
 
 // maxElement is the longest name, in bytes, that outputPath gives a
@@ -1106,15 +1167,8 @@ func (w *writer) close() error {
 		}
 	}
 	if w.file != nil {
-		// Nothing written (every input failed, or none gave a document):
-		// no empty file is left where there was none.
-		info, serr := w.file.Stat()
-		empty := w.created && w.documents == 0 && serr == nil && info.Size() == 0
-		if err := w.file.Close(); err != nil && w.err == nil {
+		if err := w.file.close(); err != nil && w.err == nil {
 			w.err = err
-		}
-		if empty {
-			os.Remove(w.c.output)
 		}
 	}
 	return w.err

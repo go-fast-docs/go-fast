@@ -158,7 +158,9 @@ const sniffBytes = 4096
 // Detect decides where an input goes. A declared media type (mimeType,
 // as a Content-Type gives it) decides first, unless it is one mail
 // programs give whatever the file (application/octet-stream,
-// application/zip, text/plain); then the extension of name; then, but
+// application/zip, text/plain), or a type ending in +xml of an input that
+// begins as a zip archive does, which is not XML (a Word document embedded
+// in another under the type of its main part); then the extension of name; then, but
 // for text/plain, which is text, the bytes, tested in this order (the
 // signatures a file begins with first, so that an archive holding a PDF
 // near its start is an archive):
@@ -227,7 +229,7 @@ func detect(name, mimeType string, r io.ReaderAt, size int64) Kind {
 	if k, ok := byMIME[t]; ok && !generic[t] {
 		return k
 	}
-	if strings.HasSuffix(t, "+xml") && !xmlToHTML[t] {
+	if strings.HasSuffix(t, "+xml") && !xmlToHTML[t] && !zipSignature(r, size) {
 		return Kind{LibXML, ""}
 	}
 	if legacyMIME[t] {
@@ -251,6 +253,18 @@ func detect(name, mimeType string, r io.ReaderAt, size int64) Kind {
 		return Kind{LibHTML, "txt"}
 	}
 	return sniff(name, r, size)
+}
+
+// zipSignature reports whether an input begins as a zip archive with a
+// member in it does. Word names a whole document embedded in another (an
+// altChunk) by the type of a document's main part, which ends in +xml.
+func zipSignature(r io.ReaderAt, size int64) bool {
+	if r == nil || size < 4 {
+		return false
+	}
+	var b [4]byte
+	n, _ := r.ReadAt(b[:], 0)
+	return n == 4 && string(b[:]) == "PK\x03\x04"
 }
 
 // xmlToHTML are the XML media types go-fast-html reads: XHTML and SVG

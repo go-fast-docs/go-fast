@@ -150,6 +150,131 @@ def test_timeout(tmp_path: Path) -> None:
         gofast.extract(fifo, timeout=0.2)
 
 
+# A command that writes its arguments beside it and answers as gofast does
+# for a file that takes longer than -timeout: whether a limit has passed in
+# the real one is a matter of the clock.
+LATE = """#!/bin/sh
+printf '%s\\n' "$@" > "$0.args"
+printf '%s\\n' '{"path":"a.txt","error":{"kind":"limit_exceeded","message":"not read within 1ns, the longest one file may take (-timeout)"}}'
+echo 'gofast: 0 documents, 1 not read, in 0.0s' >&2
+exit 1
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a shell")
+def test_file_past_its_time_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    late = tmp_path / "late"
+    late.write_text(LATE)
+    late.chmod(0o755)
+    monkeypatch.setenv("GOFAST_BINARY", str(late))
+    results = list(gofast.extract_many(["a.txt"], timeout=1e-9))
+    assert len(results) == 1 and isinstance(results[0].error, gofast.LimitExceeded)
+    assert "-timeout" in results[0].error.message
+    assert "-timeout=0.000000001s" in Path(f"{late}.args").read_text().split()
+
+
+# A command that answers with a whole line, a line that is not JSON,
+# another whole one, and the start of a line it is killed within.
+KILLED = """#!/bin/sh
+echo 'x.txt: an earlier failure' >&2
+printf '%s\\n' '{"path":"a.txt","document":{"parts":[]}}'
+printf '%s\\n' '{"path":"b \\"b\\".txt","document":{"parts":[}}'
+printf '%s\\n' 'no line of gofast'
+printf '%s\\n' '{"path":"c.txt","document":{"parts":[]}}'
+printf '%s' '{"path":"d.txt","document":{"par'
+kill -9 $$
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a shell")
+def test_output_that_cannot_be_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def command(script: str) -> None:
+        (tmp_path / "fake").write_text(script)
+        (tmp_path / "fake").chmod(0o755)
+
+    monkeypatch.setenv("GOFAST_BINARY", str(tmp_path / "fake"))
+    command(KILLED)
+    got = []
+    with pytest.raises(gofast.ExtractError, match="signal 9") as e:
+        for r in gofast.extract_many(["a.txt", 'b "b".txt', "c.txt", "d.txt"]):
+            got.append(r)
+    assert e.value.path == "d.txt"
+    assert [(r.path, r.ok) for r in got] == [("a.txt", True), ('b "b".txt', False), ("", False), ("c.txt", True)]
+    assert all(type(r.error) is gofast.ExtractError for r in got if not r.ok)
+    with pytest.raises(gofast.ExtractError, match="signal 9") as e:
+        gofast.extract("d.txt")
+    assert e.value.path == "d.txt"
+    for line in ('{"path":"d.txt","document":{"par', "", "[1]", '{"path":"d.txt"}', "[" * 100_000):
+        command(f"#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '{line}'\n")
+        with pytest.raises(gofast.ExtractError):
+            gofast.extract("d.txt")
+        with pytest.raises(gofast.ExtractError):
+            gofast.extract_bytes(b"x")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a shell")
+def test_command_ended_with_status_1(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """As Windows ends a process, and as an interrupt ends the command:
+    between two lines, with the status of a run that failed to read a
+    file. What it says at its end tells them apart."""
+    fake = tmp_path / "fake"
+    monkeypatch.setenv("GOFAST_BINARY", str(fake))
+    last = "gofast: 1 documents, 1 not read, 2 skipped, in 0.1s"
+    for said, whole in (("b.txt: damaged", False), (f"gofast: interrupted\n{last}", False), (f"b.txt: damaged\n{last}", True),
+                        (f"gofast: interrupted\nx: no such file\n{last}", True)):
+        fake.write_text(f"""#!/bin/sh
+printf '%s\\n' '{{"path":"a.txt","document":{{}}}}' '{{"path":"b.txt","error":{{"kind":"malformed","message":"damaged"}}}}'
+echo '{said}' >&2
+exit 1
+""")
+        fake.chmod(0o755)
+        got = []
+        try:
+            for r in gofast.extract_many(["a.txt", "b.txt", "c.txt"]):
+                got.append(r.ok)
+            assert whole
+        except gofast.ExtractError as e:
+            assert not whole and "before it had read every file" in e.message and e.path is None
+        assert got == [True, False]
+
+
+def test_batch_to_its_end(tmp_path: Path) -> None:
+    """The real command counts what it read in its last line, which is
+    looked for; a path may hold what it says when it is interrupted."""
+    (tmp_path / "a.txt").write_text("A.\n")
+    results = list(gofast.extract_many([tmp_path / "gofast: interrupted\nx", tmp_path / "a.txt"]))
+    assert [r.ok for r in results] == [False, True]
+
+
+# JSON holds no time with an offset of 24 hours, which this message has.
+NO_JSON = "From: a@example.com\nDate: Thu, 1 Feb 2024 10:00:00 +2400\nSubject: x\n\n" + "A line of the message.\n" * 20000
+
+
+def test_document_that_cannot_be_written(tmp_path: Path) -> None:
+    for name, text in (("a.txt", "A.\n"), ("b.eml", NO_JSON), ("c.txt", "C.\n")):
+        (tmp_path / name).write_text(text)
+    results = list(gofast.extract_many([tmp_path]))
+    assert [r.ok for r in results] == [True, False, True]
+    assert results[1].path.endswith("b.eml") and "cannot be written as JSON" in results[1].error.message
+    with pytest.raises(gofast.ExtractError, match="cannot be written as JSON"):
+        gofast.extract(tmp_path / "b.eml")
+    with pytest.raises(gofast.ExtractError, match="cannot be written as JSON"):
+        gofast.extract_bytes(NO_JSON.encode())
+    assert "A line of the message." in gofast.extract(tmp_path / "b.eml", format="text")
+
+
+def test_time_limit_of_a_file(tmp_path: Path) -> None:
+    (tmp_path / "a.txt").write_text("A.\n")
+    (tmp_path / "b.txt").write_text("B.\n")
+    for timeout in (None, 0, 60, 0.5e2):
+        assert [r.ok for r in gofast.extract_many([tmp_path], timeout=timeout)] == [True, True]
+    for timeout in (None, 0, 60):
+        assert gofast.extract(tmp_path / "a.txt", format="text", timeout=timeout).strip() == "A."
+    # A call with a timeout of its own has no other limit of time.
+    command = lambda limit: [a for a in gofast._command("json", 1, None, {}, limit)[0] if a.startswith("-timeout")]
+    assert command(None) == [] and command("0") == ["-timeout=0"]
+
+
 def test_command_cannot_be_started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "a.txt").write_text("A.\n")
     monkeypatch.setenv("GOFAST_BINARY", str(tmp_path / "no-such-gofast"))

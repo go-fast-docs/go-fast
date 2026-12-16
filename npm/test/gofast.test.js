@@ -167,6 +167,153 @@ test('extractBytes rejects when the signal aborts', async () => {
   await assert.rejects(gofast.extract(ENCRYPTED, { signal: AbortSignal.abort() }), { name: 'AbortError' });
 });
 
+// A command that writes its arguments beside it and answers as gofast does
+// for a file that takes longer than -timeout: whether a limit has passed in
+// the real one is a matter of the clock.
+const LATE = `#!/bin/sh
+printf '%s\\n' "$@" > "$0.args"
+printf '%s\\n' '{"path":"a.txt","error":{"kind":"limit_exceeded","message":"not read within 1ns, the longest one file may take (-timeout)"}}'
+echo 'gofast: 0 documents, 1 not read, in 0.0s' >&2
+exit 1
+`;
+
+test('a file past its time limit', { skip: process.platform === 'win32' && 'needs a shell' }, async () => {
+  const late = path.join(tmp(), 'late');
+  fs.writeFileSync(late, LATE, { mode: 0o755 });
+  const saved = process.env.GOFAST_BINARY;
+  process.env.GOFAST_BINARY = late;
+  try {
+    const results = [];
+    for await (const r of gofast.extractMany(['a.txt'], { timeout: 1e-6 })) results.push(r);
+    assert.equal(results.length, 1);
+    assert.ok(results[0].error instanceof gofast.LimitExceededError);
+    assert.match(results[0].error.message, /-timeout/);
+    assert.ok(fs.readFileSync(`${late}.args`, 'utf8').split('\n').includes('-timeout=0.000001ms'));
+  } finally {
+    if (saved === undefined) delete process.env.GOFAST_BINARY;
+    else process.env.GOFAST_BINARY = saved;
+  }
+});
+
+// A command that answers with a whole line, a line that is not JSON,
+// another whole one, and the start of a line it is killed within.
+const KILLED = `#!/bin/sh
+echo 'x.txt: an earlier failure' >&2
+printf '%s\\n' '{"path":"a.txt","document":{"parts":[]}}'
+printf '%s\\n' '{"path":"b \\"b\\".txt","document":{"parts":[}}'
+printf '%s\\n' 'no line of gofast'
+printf '%s\\n' '{"path":"c.txt","document":{"parts":[]}}'
+printf '%s' '{"path":"d.txt","document":{"par'
+kill -9 $$
+`;
+
+test('output that cannot be read', { skip: process.platform === 'win32' && 'needs a shell' }, async () => {
+  const fake = path.join(tmp(), 'fake');
+  const saved = process.env.GOFAST_BINARY;
+  process.env.GOFAST_BINARY = fake;
+  const isPlain = (p, message) => (e) => {
+    assert.equal(e.constructor, gofast.ExtractError);
+    assert.equal(e.path, p);
+    assert.match(e.message, message);
+    return true;
+  };
+  try {
+    fs.writeFileSync(fake, KILLED, { mode: 0o755 });
+    const got = [];
+    await assert.rejects(async () => {
+      for await (const r of gofast.extractMany(['a.txt', 'b "b".txt', 'c.txt', 'd.txt'])) got.push(r);
+    }, isPlain('d.txt', /SIGKILL/));
+    assert.deepEqual(got.map((r) => [r.path, r.ok]), [['a.txt', true], ['b "b".txt', false], ['', false], ['c.txt', true]]);
+    assert.ok(got.every((r) => r.ok || r.error.constructor === gofast.ExtractError));
+    await assert.rejects(gofast.extract('d.txt'), isPlain('d.txt', /SIGKILL/));
+    for (const line of ['{"path":"d.txt","document":{"par', '', '[1]', 'null', '{"path":"d.txt"}']) {
+      fs.writeFileSync(fake, `#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '${line}'\n`, { mode: 0o755 });
+      await assert.rejects(gofast.extract('d.txt'), gofast.ExtractError);
+      await assert.rejects(gofast.extractBytes(Buffer.from('x')), gofast.ExtractError);
+    }
+  } finally {
+    if (saved === undefined) delete process.env.GOFAST_BINARY;
+    else process.env.GOFAST_BINARY = saved;
+  }
+});
+
+// As Windows ends a process, and as an interrupt ends the command: between
+// two lines, with the status of a run that failed to read a file. What it
+// says at its end tells them apart.
+test('the command ended with status 1', { skip: process.platform === 'win32' && 'needs a shell' }, async () => {
+  const fake = path.join(tmp(), 'fake');
+  const saved = process.env.GOFAST_BINARY;
+  process.env.GOFAST_BINARY = fake;
+  const last = 'gofast: 1 documents, 1 not read, 2 skipped, in 0.1s';
+  try {
+    for (const [said, whole] of [['b.txt: damaged', false], [`gofast: interrupted\n${last}`, false], [`b.txt: damaged\n${last}`, true],
+      [`gofast: interrupted\nx: no such file\n${last}`, true]]) {
+      fs.writeFileSync(fake, `#!/bin/sh
+printf '%s\\n' '{"path":"a.txt","document":{}}' '{"path":"b.txt","error":{"kind":"malformed","message":"damaged"}}'
+echo '${said}' >&2
+exit 1
+`, { mode: 0o755 });
+      const got = [];
+      const read = async () => {
+        for await (const r of gofast.extractMany(['a.txt', 'b.txt', 'c.txt'])) got.push(r.ok);
+      };
+      if (whole) await read();
+      else await assert.rejects(read, (e) => e.constructor === gofast.ExtractError && e.path === null && /before it had read every file/.test(e.message));
+      assert.deepEqual(got, [true, false]);
+    }
+  } finally {
+    if (saved === undefined) delete process.env.GOFAST_BINARY;
+    else process.env.GOFAST_BINARY = saved;
+  }
+});
+
+// The real command counts what it read in its last line, which is looked
+// for; a path may hold what it says when it is interrupted.
+test('a batch to its end', async () => {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'a.txt'), 'A.\n');
+  const got = [];
+  for await (const r of gofast.extractMany([path.join(d, 'gofast: interrupted\nx'), path.join(d, 'a.txt')])) got.push(r.ok);
+  assert.deepEqual(got, [false, true]);
+});
+
+// JSON holds no time with an offset of 24 hours, which this message has.
+const NO_JSON = 'From: a@example.com\nDate: Thu, 1 Feb 2024 10:00:00 +2400\nSubject: x\n\n' + 'A line of the message.\n'.repeat(20000);
+
+test('a document that cannot be written', async () => {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'a.txt'), 'A.\n');
+  fs.writeFileSync(path.join(d, 'b.eml'), NO_JSON);
+  fs.writeFileSync(path.join(d, 'c.txt'), 'C.\n');
+  const results = [];
+  for await (const r of gofast.extractMany([d])) results.push(r);
+  assert.deepEqual(results.map((r) => r.ok), [true, false, true]);
+  assert.equal(results[1].path, path.join(d, 'b.eml'));
+  assert.match(results[1].error.message, /cannot be written as JSON/);
+  await assert.rejects(gofast.extract(path.join(d, 'b.eml')), gofast.ExtractError);
+  await assert.rejects(gofast.extractBytes(Buffer.from(NO_JSON)), gofast.ExtractError);
+  assert.match(await gofast.extract(path.join(d, 'b.eml'), { format: 'text' }), /A line of the message/);
+});
+
+test('the time limit of a file', async () => {
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'a.txt'), 'A.\n');
+  fs.writeFileSync(path.join(d, 'b.txt'), 'B.\n');
+  const read = async (timeout) => {
+    const results = [];
+    for await (const r of gofast.extractMany([d], { timeout })) results.push(r);
+    return results;
+  };
+  for (const timeout of [undefined, null, 0, 60_000, 50_000.5]) {
+    assert.deepEqual((await read(timeout)).map((r) => r.ok), [true, true]);
+  }
+  assert.equal((await gofast.extract(path.join(d, 'a.txt'), { format: 'text', timeout: 60_000 })).trim(), 'A.');
+  // A call with a timeout of its own has no other limit of time.
+  const limits = (limit) => gofast._command({}, 1, limit).args.filter((a) => a.startsWith('-timeout'));
+  assert.deepEqual(limits(undefined), []);
+  assert.deepEqual(limits('0'), ['-timeout=0']);
+});
+
 test('extractMany throws in the loop when the signal aborts', async () => {
   const d = tmp();
   for (let i = 0; i < 200; i++) fs.writeFileSync(path.join(d, `${String(i).padStart(3, '0')}.txt`), `File ${i}.\n`);
