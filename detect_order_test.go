@@ -75,3 +75,31 @@ func TestDetectSignaturesBeforePDF(t *testing.T) {
 		t.Errorf("tar of PDFs: %d members, %v %v", len(got), skipped, err)
 	}
 }
+
+// TestDetectPackageDeclaredXML: a whole document embedded in a Word
+// document has the media type of a document's main part, which ends in
+// +xml; its bytes are a zip archive, so it is not go-fast-xml's. The main
+// part itself is, and so is any other XML declared so.
+func TestDetectPackageDeclaredXML(t *testing.T) {
+	const mainPart = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
+	docx := zipOf(t, file{name: "[Content_Types].xml", body: "<Types/>"}, file{name: "word/document.xml", body: "<w:document/>"})
+	part := []byte(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>`)
+	for _, c := range []struct {
+		name string
+		body []byte
+		want Kind
+	}{
+		{"afchunk.docx", docx, Kind{LibOOXML, ""}},
+		{"", docx, Kind{LibOOXML, ""}},
+		{"", zipOf(t, file{name: "a.txt", body: "a"}), Kind{LibArchive, "zip"}},
+		{"", part, Kind{LibXML, ""}},
+		{"document.docx", part, Kind{LibXML, ""}},
+	} {
+		if got := Detect(c.name, mainPart, bytes.NewReader(c.body), int64(len(c.body))); got != c.want {
+			t.Errorf("%q, %d bytes: %+v, want %+v", c.name, len(c.body), got, c.want)
+		}
+	}
+	if got := Detect("", mainPart, nil, 0); got != (Kind{LibXML, ""}) {
+		t.Errorf("no bytes: %+v", got)
+	}
+}
