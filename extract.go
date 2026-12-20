@@ -82,7 +82,9 @@ var _ gofastcore.Extractor = (*Extractor)(nil)
 // Extract reads an input of any format, decided by Detect from
 // Options.Name and the bytes. When Options.Child is nil, embedded
 // documents are read by e.Child, so a PDF attached to a message or a
-// workbook inside a presentation is read too. An archive is a document of
+// workbook inside a presentation is read too, and Options.ChildReads is set
+// beside it so the text drawn in the picture of an embedded document is
+// left out where the document is read. An archive is a document of
 // format zip, tar or gzip with one empty body part (with part.no_text, at
 // info), whose children are its members.
 // An input no library reads gives an error wrapping
@@ -93,7 +95,7 @@ func (e *Extractor) Extract(ctx context.Context, r io.ReaderAt, size int64, opts
 		o = *opts
 	}
 	if o.Child == nil {
-		o.Child = e.Child
+		o.Child, o.ChildReads = e.Child, e.ChildReads(&o)
 	}
 	return e.ExtractKind(ctx, Detect(o.Name, "", r, size), "", r, size, &o)
 }

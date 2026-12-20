@@ -207,6 +207,11 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 	renderFlags.Apply(&c.render)
 	c.separate = renderFlags.Separate()
+	if c.format == "json" || c.render.Children || c.separate {
+		// Where -children=false leaves the embedded files out, the text drawn
+		// in the pictures that stand for them is given.
+		c.opts.ChildReads = c.extractor.ChildReads(&c.opts)
+	}
 	flags.Visit(func(f *flag.Flag) { c.jobsSet = c.jobsSet || f.Name == "j" })
 
 	inputs, status := collect(flags.Args(), stderr, c.envelope)
