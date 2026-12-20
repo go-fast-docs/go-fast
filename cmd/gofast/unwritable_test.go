@@ -343,6 +343,9 @@ func TestCanWriteAsWriteJSON(t *testing.T) {
 		"block's kind":       block(func(b *gofastcore.Block) { b.Kind = 0 }),
 		"first block's kind": plain(func(d *gofastcore.Document) { d.Parts[1].Blocks[0].Kind = 0 }),
 		"block's box":        block(func(b *gofastcore.Block) { b.Loc.BBox = gofastcore.Rect{X1: math.Inf(-1)} }),
+		"picture's crop": block(func(b *gofastcore.Block) {
+			b.Image = &gofastcore.Image{Crop: &gofastcore.ImageCrop{Right: math.NaN()}}
+		}),
 		"row's box": block(func(b *gofastcore.Block) {
 			b.Table.RowLocs = []gofastcore.Location{{BBox: gofastcore.Rect{Y0: math.NaN()}}}
 		}),
@@ -392,6 +395,7 @@ func TestWritableLooksAtAll(t *testing.T) {
 		"Metadata Created", "Metadata Modified", "Outline Y", "Source Origin Loc BBox", "Warnings Severity",
 		"Parts Kind", "Parts Width", "Parts Height", "Parts Warnings Severity",
 		"Parts Blocks Kind", "Parts Blocks Loc BBox", "Parts Blocks Table Cells Type", "Parts Blocks Table RowLocs BBox", "Parts Blocks Table ColLocs BBox",
+		"Parts Blocks Image Crop Left", "Parts Blocks Image Crop Top", "Parts Blocks Image Crop Right", "Parts Blocks Image Crop Bottom",
 		// Display, Origin and Style have a text for every value.
 		"Parts Display", "Parts Blocks Origin", "Parts Blocks Display", "Parts Blocks Spans Style", "Parts Blocks Spans Display", "Parts Blocks Table Display Display",
 	}
