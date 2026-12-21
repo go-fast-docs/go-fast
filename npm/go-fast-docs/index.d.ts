@@ -12,12 +12,16 @@ export interface Options {
   timeout?: number;
   /** Stops the command when aborted: the promise rejects, or the generator throws, with an AbortError. */
   signal?: AbortSignal;
-  /** Report bold, italic and the like, and links, as spans. */
+  /** Report bold, italic and the like, and links, as spans. Markdown has them unless this is false. */
   spans?: boolean;
+  /** In Markdown, bold, italic, struck out, code, superscript and subscript (default true); false leaves them out and keeps the links. */
+  emphasis?: boolean;
   /** What the cells of a spreadsheet hold besides what they show: formulas, types and stored values. */
   cells?: boolean;
-  /** Pictures: meta (a block for each, with its place, size and alternative text; the default), data (their bytes too) or none (no block for a picture; its alternative text is kept as a note). */
-  images?: 'none' | 'meta' | 'data';
+  /** Pictures: meta (a block for each, with its place, size and alternative text; the default), data (their bytes too), files (saved to `imagesDir`, which must be given and stands for it) or none (no block for a picture; its alternative text is kept as a note). */
+  images?: 'none' | 'meta' | 'data' | 'files';
+  /** A folder pictures are saved to: the Markdown links to the files, and the JSON names them in `src`, as they are reached from the working directory. */
+  imagesDir?: string;
   /** In Markdown and text, embedded documents (default true); "separate": each as a document of its own. */
   children?: boolean | 'separate';
   furniture?: boolean;

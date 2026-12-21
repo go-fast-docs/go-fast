@@ -56,6 +56,11 @@ func writable(doc *gofastcore.Document, depth int) bool {
 			if !finite(&b.Loc) || b.Table != nil && !writableTable(b.Table) {
 				return false
 			}
+			if b.Image != nil && b.Image.Crop != nil {
+				if c := b.Image.Crop; math.IsNaN(c.Left*0 + c.Top*0 + c.Right*0 + c.Bottom*0) {
+					return false
+				}
+			}
 		}
 	}
 	for _, child := range doc.Children {

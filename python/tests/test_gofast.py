@@ -38,6 +38,22 @@ def test_extract_markdown_and_text(tmp_path: Path) -> None:
     assert "Para." in gofast.extract(p, format="text")
 
 
+def test_markdown_formatting_and_pictures(tmp_path: Path) -> None:
+    p = tmp_path / "a.html"
+    gif = "R0lGODlhAQABAAAAACH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+    p.write_text(f'<p>Some <b>bold</b> <a href="https://example.org">link</a>.</p><img alt="a dot" src="data:image/gif;base64,{gif}">')
+    assert gofast.extract(p, format="markdown") == "Some **bold** [link](<https://example.org>).\n\n<!-- image -->\na dot\n"
+    assert "Some bold [link]" in gofast.extract(p, format="markdown", emphasis=False)
+    assert "Some bold link." in gofast.extract(p, format="markdown", spans=False)
+    folder = tmp_path / "pictures"
+    md = gofast.extract(p, format="markdown", images_dir=str(folder))
+    (saved,) = folder.iterdir()
+    assert saved.suffix == ".gif" and saved.read_bytes().startswith(b"GIF89a")
+    assert f"/{saved.name})" in md and "![a dot](" in md
+    image = gofast.extract(p, images_dir=str(folder))["parts"][0]["blocks"][1]["image"]
+    assert image["src"].endswith("/" + saved.name) and "data" not in image
+
+
 def test_extract_bytes() -> None:
     doc = gofast.extract_bytes(b"<p>From bytes.</p>")
     assert doc["source"]["name"] == "-"
