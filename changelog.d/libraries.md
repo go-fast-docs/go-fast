@@ -1,8 +1,0 @@
-- **Pins the libraries' releases of 2026-12-22.** Each library's changelog has the detail; what reaches this command, one line each:
-  - go-fast-core v0.14.0 (from v0.12.1; schema 0.5): documents written as HTML, and drawings of Windows as SVG; the room for making pictures as the document shows them is 16 times `MaxDecodedBytes`, from 8; JPEGs are written in less than half the time, with other bytes than before and the same with every version of Go.
-  - go-fast-pdf v0.16.1 (from v0.15.0): a scanned page stored in layers is one picture; a JPEG 2000 image is given as a JPEG, or a PNG where it has transparency; paragraphs set double on a page of lines set single are whole more often; the pictures made at the same time may take 1 GiB together, from 256 MiB, which is faster for scanned books and takes more memory.
-  - go-fast-ooxml v0.18.0 (from v0.17.0): reading a presentation allocates less for each slide.
-  - go-fast-msbin v0.16.0 (from v0.15.0): a list label in words keeps its language where the text is not proofed (`.doc`); a damaged workbook with two tables of shared strings is read by the last alone.
-  - go-fast-odf v0.15.0 (from v0.14.0): a shape with a coordinate too large for a number has no box that is turned inside out.
-  - go-fast-html v0.19.0 (from v0.18.0): a warning `limit.exceeded` where a path of JSON or YAML is too long to be given as an anchor.
-  - go-fast-rtf v0.15.0 (from v0.14.0), go-fast-email v0.15.0 (from v0.14.0) and go-fast-xml v0.20.0 (from v0.19.0): HTML output of their own commands; nothing else reaches this one.
