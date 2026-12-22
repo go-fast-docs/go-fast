@@ -1,17 +1,27 @@
 name: macOS
 
-# The tests on macOS, kept out of ci.yml and checks.yml. They run weekly
-# on main, on Monday, and when the workflow is started by hand (gh
-# workflow run macos.yml); not on a pull request and not on a push.
-# GitHub's macOS arm64 runners are scarce: when they were jobs of those
-# workflows, a pull request could wait 15 to 45 minutes for one, and
-# ci-ok and checks-ok, which read every job of their own run, then
-# failed with nothing failed. And a macOS minute costs ten times a Linux
-# one: until 2026-12-13 these tests ran for every commit of every pull
-# request and every night. macOS is never a gate: no required check
-# waits for it, and a job that got no runner says nothing about the
-# code. A job that ran and failed is a real failure, to be fixed as any
-# other.
+# The tests on macOS, kept out of ci.yml. They run weekly on main, on
+# Monday, and when the workflow is started by hand (gh workflow run
+# macos.yml); not on a pull request and not on a push. GitHub's macOS
+# arm64 runners are scarce: when they were jobs of ci.yml, a pull
+# request could wait 15 to 45 minutes for one, and ci-ok, which reads
+# every job of its own run, then failed with nothing failed. And a macOS
+# minute costs ten times a Linux one: until 2026-12-13 these tests ran
+# for every commit of every pull request and every night. macOS is never
+# a gate: no required check waits for it.
+#
+# The tests are the workflow macos-tests.yml. This one starts it, once,
+# from a Linux job, and waits. A job that got no runner says nothing
+# about the code: where no macOS runner has taken any job of it within
+# WAIT_MINUTES this stops that run, writes a warning and ends well, and
+# the tests are tried again the week after. Left to itself such a job is
+# given up by GitHub after some 15 minutes and its run is failed, with a
+# message to whoever wrote the schedule. Where jobs ran, this run ends
+# as they did: a job that ran and failed is a real failure, to be fixed
+# as any other, and one beside it that got no runner is a warning.
+#
+# What it costs: Linux minutes while it waits, at most WAIT_MINUTES and
+# the time of the tests, once a week.
 
 on:
   schedule:
@@ -19,121 +29,73 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write # to start macos-tests.yml, and to stop its run
   contents: read
 
+env:
+  WAIT_MINUTES: 10
+
 jobs:
-  test:
-    name: test (macos-latest, stable)
-    runs-on: macos-latest
-    steps:
-      # Check files out as committed, with LF line ends, as ci.yml does:
-      # the source-hygiene test depends on exact bytes.
-      - name: Keep line ends as committed
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: stable
-
-      - name: Vet
-        run: go vet ./...
-
-      - name: Test
-        run: go test -race ./...
-
-  # The packages, built as release-config in checks.yml builds them, for
-  # the Python and npm jobs below: an artifact is not shared between
-  # workflows.
-  packages:
+  macos:
+    name: macOS tests, if a runner comes
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-go@v7
-        with:
-          go-version: stable
-      - uses: goreleaser/goreleaser-action@v7
-        with:
-          distribution: goreleaser
-          version: v2.20.5
-          args: release --snapshot --clean
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.14'
-      - name: Python wheels
+      - name: Start the tests and wait for them
         run: |
-          v=$(ls dist/*_checksums.txt | sed 's#dist/gofast_##; s#_checksums.txt##')
-          python python/build_wheels.py --dist dist --archive-version "$v" --version 0.0.0.dev0 --out wheels
-      - uses: actions/upload-artifact@v7
-        with:
-          name: wheels
-          path: wheels/
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - name: npm packages
-        run: |
-          v=$(ls dist/*_checksums.txt | sed 's#dist/gofast_##; s#_checksums.txt##')
-          python npm/build_packages.py --dist dist --archive-version "$v" --version 0.0.0-dev --out "$RUNNER_TEMP/npm"
-          mkdir npm-packages
-          for d in "$RUNNER_TEMP"/npm/*; do (cd npm-packages && npm pack "$d"); done
-      - uses: actions/upload-artifact@v7
-        with:
-          name: npm
-          path: npm-packages/
-
-  # The Python package, from the wheels just built, on the newest Python
-  # it supports (checks.yml runs the oldest and newest on Linux).
-  python:
-    name: python (macos-latest, 3.14)
-    needs: packages
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.14'
-      - uses: actions/download-artifact@v8
-        with:
-          name: wheels
-          path: wheels
-      - name: Install the wheel for this platform
-        run: |
-          python -m pip install pytest
-          python -m pip install --no-index --find-links wheels go-fast-docs
-        shell: bash
-      - name: Tests
-        run: |
-          cd python
-          python -m pytest -q -p no:cacheprovider tests
-          gofast -version
-        shell: bash
-
-  # The npm package, from the packages just built, on the newest Node
-  # (checks.yml runs the oldest and newest on Linux).
-  node:
-    name: node (macos-latest, current)
-    needs: packages
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: current
-      - uses: actions/download-artifact@v8
-        with:
-          name: npm
-          path: npm-packages
-      - name: Install go-fast-docs and this platform's package
-        run: |
-          platform=$(node -p 'process.platform + "-" + process.arch')
-          cd npm/test
-          npm install --no-save --no-audit --no-fund ../../npm-packages/go-fast-docs-0.0.0-dev.tgz "../../npm-packages/go-fast-docs-$platform-0.0.0-dev.tgz"
-        shell: bash
-      - name: Tests
-        run: |
-          cd npm/test
-          node --test
-          npx gofast -version
-        shell: bash
+          set -euo pipefail
+          since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run macos-tests.yml --ref "$GITHUB_REF_NAME"
+          # The run that this started: the newest of that workflow since.
+          run=
+          for _ in $(seq 30); do
+            sleep 5
+            run=$(gh run list --workflow macos-tests.yml --event workflow_dispatch --created ">=$since" \
+              --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            [ -n "$run" ] && break
+          done
+          if [ -z "$run" ]; then
+            echo "::error::macos-tests.yml was started and no run of it is listed"
+            exit 1
+          fi
+          echo "run $run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+          # Its jobs, each with its end and the runner that took it: none
+          # for a job no runner took.
+          jobs() {
+            gh api "repos/$GH_REPO/actions/runs/$run/jobs?per_page=100" \
+              --jq '.jobs[] | [.name, (.conclusion // "-"), (.runner_name // "")] | @tsv'
+          }
+          # Until it ends; stopped where no runner has taken a job of it
+          # within WAIT_MINUTES.
+          waited=0
+          while [ "$(gh run view "$run" --json status --jq .status)" != completed ]; do
+            if [ "$waited" -ge $((WAIT_MINUTES * 60)) ] && ! jobs | awk -F '\t' '$3 != "" { found = 1 } END { exit !found }'; then
+              gh run cancel "$run" || true
+              echo "::warning::no macOS runner took a job within $WAIT_MINUTES minutes: the tests did not run this time (run $run was stopped)"
+              exit 0
+            fi
+            sleep 30
+            waited=$((waited + 30))
+          done
+          # As the jobs that ran ended, so does this.
+          failed=0
+          while IFS=$'\t' read -r name conclusion runner; do
+            case "$conclusion" in
+              success | skipped) echo "$name: $conclusion" ;;
+              *)
+                if [ -z "$runner" ]; then
+                  echo "::warning::$name: no macOS runner took it ($conclusion): it did not run this time"
+                else
+                  echo "::error::$name ended as $conclusion (run $run)"
+                  failed=1
+                fi
+                ;;
+            esac
+          done < <(jobs)
+          if [ "$failed" = 1 ]; then
+            gh run view "$run" --log-failed | tail -n 200 || true
+            exit 1
+          fi

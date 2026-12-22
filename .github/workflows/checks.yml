@@ -128,7 +128,7 @@ jobs:
         # Linux only, on both processors, to use fewer runner minutes.
         # The package for Windows is built above and is not installed
         # and run here; the gofast command it carries is tested on
-        # Windows by ci.yml. macOS runs in macos.yml, weekly and when
+        # Windows by ci.yml. macOS runs in macos-tests.yml, which macos.yml starts weekly and when
         # started by hand: checks-ok does not wait for it.
         os: [ubuntu-latest, ubuntu-24.04-arm]
         python: ['3.10', '3.14']
@@ -165,7 +165,7 @@ jobs:
         # Linux only, on both processors, to use fewer runner minutes.
         # The package for Windows is built above and is not installed
         # and run here; the gofast command it carries is tested on
-        # Windows by ci.yml. macOS runs in macos.yml, weekly and when
+        # Windows by ci.yml. macOS runs in macos-tests.yml, which macos.yml starts weekly and when
         # started by hand: checks-ok does not wait for it.
         os: [ubuntu-latest, ubuntu-24.04-arm]
         node: ['22', 'current']
