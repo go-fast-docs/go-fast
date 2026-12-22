@@ -89,6 +89,7 @@ const OPTIONS = {
   stored: ['stored', 'boolOrList'],
   partMarkers: ['part-markers', 'bool'],
   locMarkers: ['loc-markers', 'bool'],
+  fragment: ['fragment', 'bool'],
   excludeDisplay: ['exclude-display', 'boolOrList'],
   charset: ['charset', 'str'],
   keys: ['key', 'list'],
@@ -111,8 +112,8 @@ const PASSWORD_ENV = 'GOFAST_NODE_PASSWORD';
 // limit is the command's -timeout; undefined leaves its default.
 function command(opts, workers, limit) {
   const format = opts.format || 'json';
-  if (!['json', 'markdown', 'text'].includes(format)) {
-    throw new TypeError(`format ${JSON.stringify(format)}: json, markdown or text`);
+  if (!['json', 'markdown', 'html', 'text'].includes(format)) {
+    throw new TypeError(`format ${JSON.stringify(format)}: json, markdown, html or text`);
   }
   const args = ['-envelope', '-quiet', '-format', format, '-j', String(workers)];
   if (limit !== undefined) args.push(`-timeout=${limit}`);
@@ -255,7 +256,7 @@ const callLimit = (opts) => (opts.timeout === undefined || opts.timeout === null
 
 /**
  * Read one document. Resolves to the document: an object for format
- * "json" (go-fast-core's model), a string for "markdown" and "text".
+ * "json" (go-fast-core's model), a string for "markdown", "html" and "text".
  * Rejects with an ExtractError (a subclass naming why) if it cannot be
  * read, or if the command is killed before it has written it, and a
  * RangeError for a path that gives several documents (a

@@ -51,7 +51,7 @@ __all__ = [
 # it carries; written when the wheel is built.
 __version__ = "0.0.0.dev0"
 
-Format = Literal["json", "markdown", "text"]
+Format = Literal["json", "markdown", "html", "text"]
 StrPath = Union[str, "os.PathLike[str]"]
 
 
@@ -131,8 +131,8 @@ class Result:
     ``path`` is the path given, or a member's path under its archive's
     (a path that is not valid UTF-8 has U+FFFD for each byte that is
     not, so it cannot be matched to the path given byte for byte).
-    ``document`` is the document: a dict for JSON, a string for Markdown
-    and text. ``error`` is set for a file, or a member of an archive,
+    ``document`` is the document: a dict for JSON, a string for Markdown,
+    HTML and text. ``error`` is set for a file, or a member of an archive,
     that could not be read. ``skipped`` (a reason) is set for what gave
     no document and is not a failure: a member of an archive that no
     library reads (a picture, other binary data), a tar hard link to a
@@ -162,6 +162,7 @@ _OPTIONS: dict[str, tuple[str, str]] = {
     "stored": ("stored", "bool_or_list"),
     "part_markers": ("part-markers", "bool"),
     "loc_markers": ("loc-markers", "bool"),
+    "fragment": ("fragment", "bool"),
     "exclude_display": ("exclude-display", "bool_or_list"),
     "charset": ("charset", "str"),
     "keys": ("key", "list"),
@@ -184,8 +185,8 @@ _PASSWORD_ENV = "GOFAST_PYTHON_PASSWORD"
 def _command(fmt: str, workers: int, password: str | None, options: dict[str, Any],
              limit: str | None = None) -> tuple[list[str], dict[str, str] | None]:
     """The command line and the environment; limit is the command's -timeout."""
-    if fmt not in ("json", "markdown", "text"):
-        raise ValueError(f"format {fmt!r}: json, markdown or text")
+    if fmt not in ("json", "markdown", "html", "text"):
+        raise ValueError(f"format {fmt!r}: json, markdown, html or text")
     args = [binary_path(), "-envelope", "-quiet", "-format", fmt, "-j", str(workers)]
     if limit is not None:
         args.append(f"-timeout={limit}")
@@ -287,8 +288,8 @@ def extract(path: StrPath, *, format: Format = "json", password: str | None = No
     """Read one document.
 
     Returns the document: a dict for ``format="json"`` (the model of
-    go-fast-core), a string for ``"markdown"`` and ``"text"``. Raises an
-    ``ExtractError`` (a subclass saying why) if it cannot be read, or if the
+    go-fast-core), a string for ``"markdown"``, ``"html"`` (a
+    page) and ``"text"``. Raises an ``ExtractError`` (a subclass saying why) if it cannot be read, or if the
     command is killed before it has written it, and
     ``ValueError`` for a path that gives several documents (a directory,
     an archive): read those with ``extract_many``.
@@ -314,9 +315,10 @@ def extract(path: StrPath, *, format: Format = "json", password: str | None = No
     ``cells``, ``images`` (``"none"``, ``"meta"``, ``"data"``,
     ``"files"``), ``images_dir`` (the folder for ``"files"``, which it
     stands for: pictures are saved to it, whose files the
-    Markdown links to and the JSON names in ``src``, as they are reached
+    Markdown and the HTML link to and the JSON names in ``src``, as they are reached
     from the working directory), ``emphasis`` (false: no bold, italic
-    and the like in Markdown; ``spans=False`` leaves out links too),
+    and the like in Markdown and HTML; ``spans=False`` leaves out links too),
+    ``fragment`` (in HTML, an ``<article>`` in place of a page),
     ``children``, ``furniture``, ``stored``, ``part_markers``,
     ``loc_markers``, ``exclude_display``, ``charset``, ``keys``,
     ``xml_profiles``, ``xml_attributes`` and the limits ``max_input_bytes``,

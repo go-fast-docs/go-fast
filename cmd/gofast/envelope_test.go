@@ -15,6 +15,7 @@ type envelope struct {
 	Path     string               `json:"path"`
 	Document *gofastcore.Document `json:"document"`
 	Markdown *string              `json:"markdown"`
+	HTML     *string              `json:"html"`
 	Text     *string              `json:"text"`
 	Error    *struct {
 		Kind    string `json:"kind"`
@@ -99,7 +100,11 @@ func TestEnvelope(t *testing.T) {
 	if es := envelopes(t, out); status != 0 || len(es) != 1 || es[0].Path != "-" || es[0].Document == nil {
 		t.Errorf("stdin: %d %q", status, out)
 	}
-	// Markdown and text are strings.
+	// Markdown, HTML and text are strings.
+	out, _, _ = runCmd(t, "", "-envelope", "-quiet", "-format", "html", good)
+	if es := envelopes(t, out); len(es) != 1 || es[0].HTML == nil || !strings.HasPrefix(*es[0].HTML, "<!DOCTYPE html>") || !strings.HasSuffix(*es[0].HTML, "</html>\n") {
+		t.Errorf("html: %q", out)
+	}
 	out, _, _ = runCmd(t, "", "-envelope", "-quiet", "-format", "markdown", good)
 	if es := envelopes(t, out); len(es) != 1 || es[0].Markdown == nil || *es[0].Markdown != "# Good\n" {
 		t.Errorf("markdown: %q", out)

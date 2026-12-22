@@ -35,6 +35,9 @@ def test_extract_markdown_and_text(tmp_path: Path) -> None:
     p = tmp_path / "a.html"
     p.write_text("<h1>Title</h1><p>Para.</p>")
     assert gofast.extract(p, format="markdown") == "# Title\n\nPara.\n"
+    page = gofast.extract(p, format="html")
+    assert page.startswith("<!DOCTYPE html>") and "Title</h1>" in page
+    assert gofast.extract(p, format="html", fragment=True).startswith("<article")
     assert "Para." in gofast.extract(p, format="text")
 
 
