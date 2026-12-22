@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.12.0 (2026-12-22)
+
+- **`gofast` writes HTML**: `-format html`, for every format it reads. One document is a page; several that go to one output are one
+  page; with `-dir` each has a page of its own. It has what the Markdown has, and merged cells, underlining, the numbers of a list
+  and the places that links lead to (go-fast-core's README, HTML). `-fragment` writes an `<article>` in place of a page.
+  Drawings of Windows (WMF, EMF) are SVG in it with `-images files` or `data`.
+  - The Python package has `format="html"` and `fragment=True`, and the npm package `format: 'html'` and `fragment: true`.
+- **Pins the libraries' releases of 2026-12-22.** Each library's changelog has the detail; what reaches this command, one line each:
+  - go-fast-core v0.14.0 (from v0.12.1; schema 0.5): documents written as HTML, and drawings of Windows as SVG; the room for making pictures as the document shows them is 16 times `MaxDecodedBytes`, from 8; JPEGs are written in less than half the time, with other bytes than before and the same with every version of Go.
+  - go-fast-pdf v0.16.1 (from v0.15.0): a scanned page stored in layers is one picture; a JPEG 2000 image is given as a JPEG, or a PNG where it has transparency; paragraphs set double on a page of lines set single are whole more often; the pictures made at the same time may take 1 GiB together, from 256 MiB, which is faster for scanned books and takes more memory.
+  - go-fast-ooxml v0.18.0 (from v0.17.0): reading a presentation allocates less for each slide.
+  - go-fast-msbin v0.16.0 (from v0.15.0): a list label in words keeps its language where the text is not proofed (`.doc`); a damaged workbook with two tables of shared strings is read by the last alone.
+  - go-fast-odf v0.15.0 (from v0.14.0): a shape with a coordinate too large for a number has no box that is turned inside out.
+  - go-fast-html v0.19.0 (from v0.18.0): a warning `limit.exceeded` where a path of JSON or YAML is too long to be given as an anchor.
+  - go-fast-rtf v0.15.0 (from v0.14.0), go-fast-email v0.15.0 (from v0.14.0) and go-fast-xml v0.20.0 (from v0.19.0): HTML output of their own commands; nothing else reaches this one.
+
 ## v0.11.0 (2026-12-21)
 
 - **`Extractor.ChildReads` says whether an embedded document is read, so the text drawn in its picture is given once** (README, Child). A library that reads the text drawn in the WMF/EMF picture of an embedded document asks `Options.ReadsChild`, which calls `Options.ChildReads`. `Extractor.ChildReads` returns the `gofastcore.ChildReadsFunc` that goes with `Child`, told by `Detect` and a look at what the file says of itself, so in doubt the answer is false and text is given twice rather than lost. `Extract` sets both when `Options.Child` is nil, and a program that sets `Child` sets `ChildReads` beside it. Where the document is read the `picture_text` note is left out; where it is not read, or is not opened within 256 KiB of decoded bytes for the look, it is given. The command sets it unless `-children=false` with text or Markdown output leaves embedded files out. New tests `TestChildReads` and `TestExtractSetsChildReads`. Over 8,609 development files of the Office, OpenDocument and RTF formats, 216 hold drawn text: their JSON has 623 such notes, where it would have 869 with every one given.

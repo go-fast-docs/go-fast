@@ -160,7 +160,7 @@ func TestFullDisk(t *testing.T) {
 		}
 		return errs
 	}
-	for _, format := range []string{"json", "markdown", "text"} {
+	for _, format := range []string{"json", "markdown", "html", "text"} {
 		o := filepath.Join(dir, "out")
 		for _, there := range []bool{false, true} {
 			os.RemoveAll(o)
@@ -181,7 +181,11 @@ func TestFullDisk(t *testing.T) {
 			both, _, _ := runCmd(t, "", "-format", format, in[0], in[2])
 			got, err := os.ReadFile(all)
 			rest, ok := strings.CutPrefix(both, string(got))
-			if err != nil || len(got) == 0 || !ok || strings.Count(string(got), ".html") != 1 || strings.Count(rest, ".html") != 1 {
+			named := 1 // how often a document has its name
+			if format == "html" {
+				named = 2 // in an attribute too
+			}
+			if err != nil || len(got) == 0 || !ok || strings.Count(string(got), ".html") != named || strings.Count(rest, ".html") != named {
 				t.Errorf("-o, %s: %v, not the first document alone:\n%.300s", format, err, got)
 			}
 			// None is whole.

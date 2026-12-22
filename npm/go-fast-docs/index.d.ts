@@ -1,10 +1,10 @@
 /** go-fast-core's document model, as JSON: see https://github.com/go-fast-docs/go-fast-core. */
 export type Document = Record<string, any>;
 
-export type Format = 'json' | 'markdown' | 'text';
+export type Format = 'json' | 'markdown' | 'html' | 'text';
 
 export interface Options {
-  /** What to give: the JSON model (default), or Markdown or text as a string. */
+  /** What to give: the JSON model (default), or Markdown, HTML or text as a string. */
   format?: Format;
   /** Opens an encrypted file; passed to the command in its environment, never on its command line. */
   password?: string;
@@ -12,23 +12,25 @@ export interface Options {
   timeout?: number;
   /** Stops the command when aborted: the promise rejects, or the generator throws, with an AbortError. */
   signal?: AbortSignal;
-  /** Report bold, italic and the like, and links, as spans. Markdown has them unless this is false. */
+  /** Report bold, italic and the like, and links, as spans. Markdown and HTML have them unless this is false. */
   spans?: boolean;
-  /** In Markdown, bold, italic, struck out, code, superscript and subscript (default true); false leaves them out and keeps the links. */
+  /** In Markdown and HTML, bold, italic, struck out, code, superscript and subscript (default true); false leaves them out and keeps the links. */
   emphasis?: boolean;
   /** What the cells of a spreadsheet hold besides what they show: formulas, types and stored values. */
   cells?: boolean;
   /** Pictures: meta (a block for each, with its place, size and alternative text; the default), data (their bytes too), files (saved to `imagesDir`, which must be given and stands for it) or none (no block for a picture; its alternative text is kept as a note). */
   images?: 'none' | 'meta' | 'data' | 'files';
-  /** A folder pictures are saved to: the Markdown links to the files, and the JSON names them in `src`, as they are reached from the working directory. */
+  /** A folder pictures are saved to: the Markdown and the HTML link to the files, and the JSON names them in `src`, as they are reached from the working directory. */
   imagesDir?: string;
-  /** In Markdown and text, embedded documents (default true); "separate": each as a document of its own. */
+  /** In Markdown, HTML and text, embedded documents (default true); "separate": each as a document of its own. */
   children?: boolean | 'separate';
   furniture?: boolean;
   stored?: boolean | string | string[];
   partMarkers?: boolean;
-  /** In Markdown and text, a line before each block with its place, so that a chunk keeps its citation. */
+  /** In Markdown and text, a line before each block with its place, and in HTML data attributes, so that a chunk keeps its citation. */
   locMarkers?: boolean;
+  /** In HTML, an `<article>` to put into another page, not a page of its own. */
+  fragment?: boolean;
   excludeDisplay?: boolean | string | string[];
   charset?: string;
   /** Files of private keys, for files encrypted for a certificate. */
@@ -66,17 +68,17 @@ export type Result =
   | { path: string; ok: false; skipped: string };
 
 /**
- * Read one document: the JSON model, or Markdown or text as a string.
+ * Read one document: the JSON model, or Markdown, HTML or text as a string.
  * Rejects with an ExtractError (a subclass naming why) for a document
  * that cannot be read or a command that is killed, a RangeError for a path that gives several, an
  * AbortError when `signal` stops the command, and the system's error
  * (code ENOENT, EACCES) when the command cannot be started.
  */
 export function extract(file: string, opts?: Options & { format?: 'json' }): Promise<Document>;
-export function extract(file: string, opts: Options & { format: 'markdown' | 'text' }): Promise<string>;
+export function extract(file: string, opts: Options & { format: 'markdown' | 'html' | 'text' }): Promise<string>;
 /** Read one document from its bytes; its format is told from them. */
 export function extractBytes(data: Uint8Array | ArrayBuffer, opts?: Options & { format?: 'json' }): Promise<Document>;
-export function extractBytes(data: Uint8Array | ArrayBuffer, opts: Options & { format: 'markdown' | 'text' }): Promise<string>;
+export function extractBytes(data: Uint8Array | ArrayBuffer, opts: Options & { format: 'markdown' | 'html' | 'text' }): Promise<string>;
 /**
  * Read many files, directories and archives with one command, in order,
  * as they are read. A file that cannot be read is a result with `error`.

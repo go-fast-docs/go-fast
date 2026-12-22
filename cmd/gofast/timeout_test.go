@@ -46,7 +46,7 @@ func TestTimeout(t *testing.T) {
 	names := []string{page, rtf, archive + "/in/d.html", archive + "/e.csv"}
 	const message = "not read within 1ns, the longest one file may take (-timeout)"
 	for _, jobs := range []string{"1", "4"} {
-		for _, format := range []string{"json", "markdown", "text"} {
+		for _, format := range []string{"json", "markdown", "html", "text"} {
 			want := ""
 			for _, name := range names {
 				want += name + ": " + message + "\n"

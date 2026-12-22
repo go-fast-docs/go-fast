@@ -35,6 +35,8 @@ test('extract gives Markdown and text', async () => {
   const p = path.join(tmp(), 'a.html');
   fs.writeFileSync(p, '<h1>Title</h1><p>Para.</p>');
   assert.equal(await gofast.extract(p, { format: 'markdown' }), '# Title\n\nPara.\n');
+  assert.match(await gofast.extract(p, { format: 'html' }), /^<!DOCTYPE html>[^]*Title<\/h1>/);
+  assert.match(await gofast.extract(p, { format: 'html', fragment: true }), /^<article/);
   assert.match(await gofast.extract(p, { format: 'text' }), /Para\./);
 });
 

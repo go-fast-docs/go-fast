@@ -100,9 +100,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	flags := flag.NewFlagSet("gofast", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	var (
-		format      = flags.String("format", "json", "what to print: json, markdown or text")
+		format      = flags.String("format", "json", "what to print: json, markdown, html or text")
 		output      = flags.String("o", "", "write to this file instead of standard output")
-		dir         = flags.String("dir", "", "write each document to a file of its own in this directory, in a tree that mirrors the inputs (name.ext.json, .md or .txt)")
+		dir         = flags.String("dir", "", "write each document to a file of its own in this directory, in a tree that mirrors the inputs (name.ext.json, .md, .html or .txt)")
 		jobs        = flags.Int("j", runtime.NumCPU(), "files read at once; with more than one, each is read by one worker. Without -j, one file alone that is not an archive (a gzip file is one) or a mailbox is read with all the processors its library can use")
 		cells       = flags.Bool("cells", false, "report what the cells of a spreadsheet hold besides what they show: formulas, types and stored values")
 		password    = flags.String("password", "", "password of an encrypted file, and of encrypted files embedded in it")
@@ -117,7 +117,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		maxMemory   = flags.Int64("max-memory-bytes", 0, "bytes of decompressed archive members held at once by all the workers together (0: the default, 4 GiB; -1: no limit); one member larger than it is still read, alone")
 		xmlAttrs    = flags.Bool("xml-attributes", true, "in XML read generically (no profile fits), make each attribute a note; -xml-attributes=false leaves them out, for data-style XML")
 		timeout     = flags.Duration("timeout", defaultTimeout, timeoutHelp+". An archive's member is a file. The wait for standard input or a pipe does not count")
-		envelope    = flags.Bool("envelope", false, "for programs: write a JSON line for each document and each failure, in order, naming the path given: {\"path\":...,\"document\":{...}} (with -format markdown or text, \"markdown\" or \"text\" and a string), {\"path\":...,\"error\":{\"kind\":...,\"message\":...}}, or {\"path\":...,\"skipped\":...} for what gave no document and is not a failure (an archive member no library reads, a tar hard link to a member read under its own name, a directory with no file of a known format); messages still go to standard error")
+		envelope    = flags.Bool("envelope", false, "for programs: write a JSON line for each document and each failure, in order, naming the path given: {\"path\":...,\"document\":{...}} (with -format markdown, html or text, \"markdown\", \"html\" or \"text\" and a string), {\"path\":...,\"error\":{\"kind\":...,\"message\":...}}, or {\"path\":...,\"skipped\":...} for what gave no document and is not a failure (an archive member no library reads, a tar hard link to a member read under its own name, a directory with no file of a known format); messages still go to standard error")
 		quiet       = flags.Bool("quiet", false, "say nothing about files that were read or skipped; failures are still reported, and a directory with no file of a known format is still named")
 		showVersion = flags.Bool("version", false, "print the version and exit")
 	)
@@ -150,8 +150,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		flags.Usage()
 		return 2
 	}
-	if *format != "json" && *format != "markdown" && *format != "text" {
-		return fail("unknown format %q: json, markdown or text", *format)
+	if extensions[*format] == "" {
+		return fail("unknown format %q: json, markdown, html or text", *format)
 	}
 	if *output != "" && *dir != "" {
 		return fail("-o and -dir cannot be used together")
@@ -684,7 +684,7 @@ func (c *config) extract(ctx context.Context, t task) (res result) {
 			res.doc, res.err = nil, fmt.Errorf("the document cannot be written as JSON: %w", err)
 		}
 	}
-	if res.doc != nil && (c.pictures != nil || c.format == "markdown" && t.file != "") {
+	if res.doc != nil && (c.pictures != nil || (c.format == "markdown" || c.format == "html") && t.file != "") {
 		// Before the document waits for its turn, so that what waits holds
 		// no pictures; and before it is written, so that it links to none
 		// that is not there.
@@ -710,7 +710,7 @@ func (c *config) savePictures(doc *gofastcore.Document, t task) error {
 		}
 		to = filepath.Dir(file)
 	}
-	if c.format == "markdown" && t.file != "" {
+	if (c.format == "markdown" || c.format == "html") && t.file != "" {
 		if err := imagefile.Beside(doc, t.file, to); err != nil {
 			return err
 		}
@@ -797,6 +797,7 @@ type writer struct {
 	paths     map[string]string // files written under -dir: by pathKey, the path as written
 	closed    bool
 	err       error
+	html      *gofastcore.HTMLStream  // -format html to one output
 	jsonOpts  *gofastcore.JSONOptions // indented for one input, else (or with -children=separate) one line per document
 }
 
@@ -816,6 +817,9 @@ func newWriter(c *config, stdout, stderr io.Writer, single bool) *writer {
 		w.file, w.out = f, bufio.NewWriter(f)
 	default:
 		w.out = bufio.NewWriter(stdout)
+	}
+	if c.format == "html" && w.out != nil && !c.envelope {
+		w.html = gofastcore.NewHTMLStream(w.out, &c.render, single && !c.separate)
 	}
 	return w
 }
@@ -913,6 +917,9 @@ func (w *writer) render(out *bufio.Writer, r result, between bool) error {
 		}
 		return nil
 	}
+	if w.c.format == "html" {
+		return w.renderHTML(out, r, between)
+	}
 	if !w.c.separate {
 		return w.renderOne(out, r.doc, r.display, between)
 	}
@@ -927,6 +934,31 @@ func (w *writer) render(out *bufio.Writer, r result, between bool) error {
 		}
 	}
 	return nil
+}
+
+// renderHTML is render for HTML: all that goes to one output is one page,
+// and a file of its own holds a page of its own.
+func (w *writer) renderHTML(out *bufio.Writer, r result, between bool) error {
+	page, docs := w.html, []*gofastcore.Document{r.doc}
+	if w.c.separate {
+		docs = r.doc.Separate()
+	}
+	name := r.display
+	if !between {
+		page, name = gofastcore.NewHTMLStream(out, &w.c.render, len(docs) == 1), ""
+	}
+	for i, d := range docs {
+		if i > 0 {
+			name = "" // an embedded document begins with the line that names it
+		}
+		if err := page.Write(d, name); err != nil {
+			return err
+		}
+	}
+	if between {
+		return nil
+	}
+	return page.Close()
 }
 
 // renderOne writes one document; between says whether to separate it,
@@ -966,8 +998,8 @@ func (w *writer) renderOne(out *bufio.Writer, doc *gofastcore.Document, display 
 }
 
 // envelopeDocument writes doc as one line of -envelope: under
-// "document" its JSON, or under "markdown" or "text" its rendering as a
-// string.
+// "document" its JSON, or under "markdown", "html" or "text" its rendering
+// as a string.
 func (w *writer) envelopeDocument(path string, doc *gofastcore.Document) error {
 	if w.c.format == "json" {
 		if err := w.envelopeStart(path, "document"); err != nil {
@@ -981,9 +1013,12 @@ func (w *writer) envelopeDocument(path string, doc *gofastcore.Document) error {
 	}
 	var sb strings.Builder
 	var err error
-	if w.c.format == "markdown" {
+	switch w.c.format {
+	case "markdown":
 		err = doc.WriteMarkdown(&sb, &w.c.render)
-	} else {
+	case "html":
+		err = doc.WriteHTML(&sb, &w.c.render)
+	default:
 		err = doc.WriteText(&sb, &w.c.render)
 	}
 	if err != nil {
@@ -1042,7 +1077,7 @@ func errorKind(err error) string {
 	return "failed"
 }
 
-var extensions = map[string]string{"json": ".json", "markdown": ".md", "text": ".txt"}
+var extensions = map[string]string{"json": ".json", "markdown": ".md", "html": ".html", "text": ".txt"}
 
 // writeFile writes a document to its file under -dir.
 func (w *writer) writeFile(r result) error {
@@ -1198,6 +1233,10 @@ func (w *writer) close() error {
 		return w.err
 	}
 	w.closed = true
+	if w.html != nil && w.err == nil {
+		w.err = w.html.Close()
+		w.mark()
+	}
 	if w.out != nil {
 		if err := w.out.Flush(); err != nil && w.err == nil {
 			w.err = err
