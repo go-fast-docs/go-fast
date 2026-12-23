@@ -2,7 +2,7 @@
 
 The front door of the go-fast libraries. It reads a file of any of their formats by sending it to the library that reads it, opens zip, tar and gzip archives, and reads many files in parallel. Everything comes out in the shared document model, `gofastcore.Document` (`github.com/go-fast-docs/go-fast-core`).
 
-**Status: v0.12.0 (2026-12-22), on go-fast-core v0.14.0 (schema 0.5).** It pins go-fast-pdf v0.16.1, go-fast-ooxml v0.18.0, go-fast-msbin v0.16.0, go-fast-odf v0.15.0, go-fast-rtf v0.15.0, go-fast-html v0.19.0, go-fast-email v0.15.0 and go-fast-xml v0.20.0. The changes are in [`CHANGELOG.md`](CHANGELOG.md). Changes not yet released are in [`changelog.d`](changelog.d), one file for each.
+**Status: v0.13.0 (2026-12-23), on go-fast-core v0.15.0 (schema 0.5).** It pins go-fast-pdf v0.16.2, go-fast-ooxml v0.19.0, go-fast-msbin v0.17.0, go-fast-odf v0.16.0, go-fast-rtf v0.15.1, go-fast-html v0.19.1, go-fast-email v0.16.0 and go-fast-xml v0.21.0. The changes are in [`CHANGELOG.md`](CHANGELOG.md). Changes not yet released are in [`changelog.d`](changelog.d), one file for each.
 
 ```
 gofast -dir out/ ~/documents/            # one JSON file per document, in a tree like the input's
@@ -208,6 +208,7 @@ gofast [flags] file-or-directory...
 | `-spans` | report bold, italic and the like, and links, as spans; on for Markdown, which writes them, unless `-spans=false` is given |
 | `-emphasis=false` | in Markdown, leave out bold, italic, struck out, code, superscript and subscript, and the escapes of characters that would be read as markup within a line; links stay; what is typed in the text is then read as Markdown, a typed link to a script (`[x](javascript:…)`) included. `-spans=false` leaves out the links of text too |
 | `-cells` | what the cells of a spreadsheet hold besides what they show: formulas, types and stored values |
+| `-rounded` | numbers of a spreadsheet's cells and of charts as the document shows them, rounded by their formats (`841`, `29.54%`), and not with every digit they are stored with (`840.582`, `29.536178%`), which is the default |
 | `-password` | password of an encrypted file, and of encrypted files embedded in it |
 | `-password-env NAME` | the password, from the environment variable `NAME`: a command line can be read by every user of the machine, the environment only by its own |
 | `-key FILE` | a private key (RSA; PEM or DER, PKCS #1 or #8) for a file encrypted for a certificate (an Office file, a PDF with the public-key security handler) and for encrypted files embedded in it; may be given more than once (`Options.Keys`, read by go-fast-core's `AddKeyFlag`, as the go-fast-ooxml and go-fast-pdf commands read it) |

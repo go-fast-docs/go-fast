@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.13.0 (2026-12-23)
+
+- **Pins the libraries' releases of 2026-12-23.** Each library's changelog has the detail; what reaches this command, one line each:
+  - go-fast-core v0.15.0 (from v0.14.0; schema 0.5): numbers with every digit stored, `Options.Rounded`, and the name of a sheet as a heading in Markdown and HTML and a line in plain text.
+  - go-fast-ooxml v0.19.0 (from v0.18.0): numbers with every digit stored, in charts too; the font of a run in an Excel cell is read wherever it stands in the run's properties, so that Arial in a cell of Symbol is not given in Greek letters; `xml:space="preserve"` on the root element of a Word part keeps the spaces between words.
+  - go-fast-msbin v0.17.0 (from v0.16.0) and go-fast-odf v0.16.0 (from v0.15.0): numbers with every digit stored, in charts too.
+  - go-fast-email v0.16.0 (from v0.15.0): a message or mailbox with blank lines or a few lines of text before it is read, and says so.
+  - go-fast-xml v0.21.0 (from v0.20.0): the dates, links and identifiers of a feed and its items are in the text, as tables of names and values.
+  - go-fast-pdf v0.16.2 (from v0.16.1), go-fast-html v0.19.1 (from v0.19.0) and go-fast-rtf v0.15.1 (from v0.15.0): on go-fast-core v0.15.0; nothing else reaches this command.
+- **A message or a mailbox that begins with blank lines is recognised by
+  its content**, as go-fast-email v0.16.0 reads it. Without the ending
+  `.eml` or `.mbox` such a file was not taken for mail.
+  - `TestDetect` has one of each; both failed before the change.
+- **A spreadsheet's numbers have every digit the file stores, and `-rounded`
+  gives them as the cells show them.** A cell of 840.582 that shows 841 was
+  `841` in Markdown, HTML and text, and in the JSON without `-cells`; it is
+  now `840.582`, and `29.536178%` in a cell that shows 29.54%. It is so in
+  `.xlsx`, `.xls` and `.ods` files, and in charts.
+  - The Python package has `rounded=True`, the npm package `rounded: true`.
+
 ## v0.12.0 (2026-12-22)
 
 - **`gofast` writes HTML**: `-format html`, for every format it reads. One document is a page; several that go to one output are one

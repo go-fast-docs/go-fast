@@ -510,13 +510,29 @@ func packageRels(f *zip.File) int {
 	return relsOther
 }
 
+// passBlankLines returns an input from its first line that is not empty,
+// if that is within the lines go-fast-email looks for a message in.
+func passBlankLines(head []byte) []byte {
+	rest := head
+	for range 32 {
+		line, after, ok := bytes.Cut(rest, []byte("\n"))
+		if !ok || len(bytes.TrimRight(line, "\r")) != 0 {
+			return rest
+		}
+		rest = after
+	}
+	return head
+}
+
 // messageHeaders reports whether an input begins with the header lines of
 // a message: only lines "Name: value" (and folded lines) up to the blank
 // line, at least two of them headers messages have, one of those a
-// header only mail carries.
+// header only mail carries. Blank lines before them, as archives of
+// mailing lists give them, are passed over, as go-fast-email does.
 func messageHeaders(head []byte) bool {
 	known, strong, lines := 0, 0, 0
 	cut := len(head) == sniffBytes // the input goes on past what is looked at
+	head = passBlankLines(head)
 	for len(head) > 0 && lines < 32 {
 		line, rest, ok := bytes.Cut(head, []byte("\n"))
 		if !ok && cut {
@@ -551,9 +567,9 @@ func messageHeaders(head []byte) bool {
 
 // mboxLine reports whether an input begins with a mailbox's separator
 // line: "From ", an address, then a date with a time ("From a@b Mon Jan  1
-// 00:00:00 2024").
+// 00:00:00 2024"), after blank lines or none.
 func mboxLine(head []byte) bool {
-	line, _, _ := bytes.Cut(head, []byte("\n"))
+	line, _, _ := bytes.Cut(passBlankLines(head), []byte("\n"))
 	rest, ok := bytes.CutPrefix(line, []byte("From "))
 	if !ok {
 		return false

@@ -18,6 +18,8 @@ export interface Options {
   emphasis?: boolean;
   /** What the cells of a spreadsheet hold besides what they show: formulas, types and stored values. */
   cells?: boolean;
+  /** Numbers of a spreadsheet and of charts as the document shows them, rounded by their formats, and not with every digit they are stored with. */
+  rounded?: boolean;
   /** Pictures: meta (a block for each, with its place, size and alternative text; the default), data (their bytes too), files (saved to `imagesDir`, which must be given and stands for it) or none (no block for a picture; its alternative text is kept as a note). */
   images?: 'none' | 'meta' | 'data' | 'files';
   /** A folder pictures are saved to: the Markdown and the HTML link to the files, and the JSON names them in `src`, as they are reached from the working directory. */
