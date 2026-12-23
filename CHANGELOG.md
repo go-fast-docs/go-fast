@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.13.1 (2026-12-23)
+
+- **Pins go-fast-rtf v0.16.0 and go-fast-pdf v0.16.3.** Each library's changelog has the detail; what reaches this command, one line each:
+  - go-fast-rtf v0.16.0 (from v0.15.1): text that is not escaped is read as UTF-8 where all of it in the file is UTF-8, whatever code page the file names, with the warning `text.encoding_detected`: `Rodríguez` was `RodrÃguez`.
+  - go-fast-pdf v0.16.3 (from v0.16.2): labels and numbers of matplotlib figures set in a font without glyph names are read; they came out as noise.
+- **The npm package `go-fast-docs` is published once npm lists the packages of its six platforms.** In the first minutes of v0.13.0 an install could end without an error and without the program; installing again mends it.
+
 ## v0.13.0 (2026-12-23)
 
 - **Pins the libraries' releases of 2026-12-23.** Each library's changelog has the detail; what reaches this command, one line each:
