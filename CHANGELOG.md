@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.14.0 (2026-12-23)
+
+- **Pins go-fast-pdf v0.17.0, go-fast-rtf v0.16.1, go-fast-msbin v0.17.1 and go-fast-ooxml v0.19.1.** Each library's changelog has the detail; what reaches this command, one line each:
+  - go-fast-pdf v0.17.0 (from v0.16.3): the entries of a list of references, `[1]`, `[2]`, ..., are list items, each by itself. They were paragraphs, and two could run together.
+  - go-fast-rtf v0.16.1 (from v0.16.0): the text of a shape written in one group with its text box is kept, and so is what was read of a footnote, a comment or a text box that is open where the text limit stops the reading; a picture in a note in a text box follows the note.
+  - go-fast-msbin v0.17.1 (from v0.17.0) and go-fast-ooxml v0.19.1 (from v0.19.0): the number of a footnote or an endnote made of a language's words is in the language of its reference, `Premier` in a French text; it was English.
+
 ## v0.13.1 (2026-12-23)
 
 - **Pins go-fast-rtf v0.16.0 and go-fast-pdf v0.16.3.** Each library's changelog has the detail; what reaches this command, one line each:
