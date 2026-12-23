@@ -92,6 +92,8 @@ func TestDetect(t *testing.T) {
 		{"noext", "", []byte(`{\rtf1 x}`), Kind{LibRTF, ""}},
 		{"noext", "", []byte("From a@b Mon Jan  1 00:00:00 2024\n"), Kind{LibEmail, ""}},
 		{"noext", "", []byte("Received: x\nSubject: hi\n\nbody"), Kind{LibEmail, ""}},
+		{"blank", "", []byte("\n\r\nReceived: x\nSubject: hi\n\nbody"), Kind{LibEmail, ""}},
+		{"blankmbox", "", []byte("\nFrom a@b.example Mon Jan  1 00:00:00 2024\nSubject: hi\n\nbody"), Kind{LibEmail, ""}},
 		{"WINMAIL.DAT", "", nil, Kind{LibEmail, ""}},
 		{"noext", "", []byte("<!doctype html><p>x"), Kind{LibHTML, "html"}},
 		{"noext", "", []byte("Name: value\nOther: thing\n"), Kind{LibHTML, "txt"}},

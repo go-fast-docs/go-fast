@@ -154,6 +154,7 @@ class Result:
 _OPTIONS: dict[str, tuple[str, str]] = {
     "spans": ("spans", "bool"),
     "cells": ("cells", "bool"),
+    "rounded": ("rounded", "bool"),
     "emphasis": ("emphasis", "bool"),
     "images": ("images", "str"),
     "images_dir": ("images-dir", "str"),

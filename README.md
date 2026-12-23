@@ -208,6 +208,7 @@ gofast [flags] file-or-directory...
 | `-spans` | report bold, italic and the like, and links, as spans; on for Markdown, which writes them, unless `-spans=false` is given |
 | `-emphasis=false` | in Markdown, leave out bold, italic, struck out, code, superscript and subscript, and the escapes of characters that would be read as markup within a line; links stay; what is typed in the text is then read as Markdown, a typed link to a script (`[x](javascript:…)`) included. `-spans=false` leaves out the links of text too |
 | `-cells` | what the cells of a spreadsheet hold besides what they show: formulas, types and stored values |
+| `-rounded` | numbers of a spreadsheet's cells and of charts as the document shows them, rounded by their formats (`841`, `29.54%`), and not with every digit they are stored with (`840.582`, `29.536178%`), which is the default |
 | `-password` | password of an encrypted file, and of encrypted files embedded in it |
 | `-password-env NAME` | the password, from the environment variable `NAME`: a command line can be read by every user of the machine, the environment only by its own |
 | `-key FILE` | a private key (RSA; PEM or DER, PKCS #1 or #8) for a file encrypted for a certificate (an Office file, a PDF with the public-key security handler) and for encrypted files embedded in it; may be given more than once (`Options.Keys`, read by go-fast-core's `AddKeyFlag`, as the go-fast-ooxml and go-fast-pdf commands read it) |

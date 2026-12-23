@@ -81,6 +81,7 @@ function errorOf(p, err, stderr = '') {
 const OPTIONS = {
   spans: ['spans', 'bool'],
   cells: ['cells', 'bool'],
+  rounded: ['rounded', 'bool'],
   emphasis: ['emphasis', 'bool'],
   images: ['images', 'str'],
   imagesDir: ['images-dir', 'str'],

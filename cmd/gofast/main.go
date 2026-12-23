@@ -105,6 +105,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		dir         = flags.String("dir", "", "write each document to a file of its own in this directory, in a tree that mirrors the inputs (name.ext.json, .md, .html or .txt)")
 		jobs        = flags.Int("j", runtime.NumCPU(), "files read at once; with more than one, each is read by one worker. Without -j, one file alone that is not an archive (a gzip file is one) or a mailbox is read with all the processors its library can use")
 		cells       = flags.Bool("cells", false, "report what the cells of a spreadsheet hold besides what they show: formulas, types and stored values")
+		rounded     = flags.Bool("rounded", false, "write numbers of a spreadsheet and of charts as the document shows them, rounded by their formats, and not with every digit they are stored with")
 		password    = flags.String("password", "", "password of an encrypted file, and of encrypted files embedded in it")
 		passwordEnv = flags.String("password-env", "", "the name of an environment variable that holds the password, which keeps it off the command line, where other users of the machine can see it")
 		charset     = flags.String("charset", "", "the character set (shift_jis, gbk, windows-1250, ...) of text that declares none and whose set is not recognised from its bytes: such text files are refused without it, and text in messages has U+FFFD. It never overrides a set the input declares or one recognised from its bytes; the -charset of gofasthtml and gofastxml is another thing, the encoding of every input, which does")
@@ -195,7 +196,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	if c.opts.Images, c.pictures, err = pictures.Output(imagefile.Target{Format: *format, File: *output, Dir: *dir}, renderFlags); err != nil {
 		return fail("%v", err)
 	}
-	c.opts.Spans, c.opts.Cells, c.opts.Password, c.opts.Keys = renderFlags.Spans(*format), *cells, *password, keys.Keys()
+	c.opts.Spans, c.opts.Cells, c.opts.Rounded, c.opts.Password, c.opts.Keys = renderFlags.Spans(*format), *cells, *rounded, *password, keys.Keys()
 	c.opts.Limits = gofastcore.Limits{MaxInputBytes: *maxInput, MaxDecodedBytes: *maxDecoded, MaxTextBytes: *maxText,
 		MaxDepth: *maxDepth}
 	c.opts.Child = c.extractor.Child
