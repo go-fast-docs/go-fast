@@ -112,6 +112,7 @@ jobs:
           for d in "$RUNNER_TEMP"/npm/*; do (cd npm-packages && npm pack "$d"); done
           # What the release runs, without publishing.
           npm/publish.sh 0.0.0-dev --dry-run --tag dev
+          npm/test/publish.sh
       - uses: actions/upload-artifact@v7
         with:
           name: npm
