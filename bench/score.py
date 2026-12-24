@@ -27,6 +27,13 @@ kreuzberg's too. A word that a tool leaves divided at the end of a line
            show, the descriptions of images and the labels of buttons and fields,
            are neither found nor extra: tools that give them are not marked down.
 
+Links apart (web pages): where two links to different addresses follow each other
+with nothing between them, a browser's text runs them together ("ContactAbout"),
+though they are two texts. A tool that writes the two words apart gives the word, and
+its words are not extra; one that runs them together gives it too. Only the places
+where such links meet in the page's source count: a word that a tool breaks anywhere
+else is still a word it does not give.
+
 Tags of HTML in a text are not words (a feed holds its articles as HTML, which some
 tools give as it is), nor is what a tool writes in place of a picture, nor an
 address. A file a tool failed on is one of which it gives nothing. Files with fewer
@@ -104,15 +111,69 @@ def lacking(want, got):
 FIELD = re.compile(r"^(?:subject|from|to|cc|date):", re.I | re.M)
 
 
+SKIP_TAG = re.compile(r"""<!--.*?-->|<(script|style)\b.*?</\1\s*>|<(/?)([a-zA-Z][^\s/>]*)((?:[^>"']++|"[^"]*"|'[^']*')*+)>""", re.S | re.I)
+HREF = re.compile(r"""(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.I)
+CHARSET = re.compile(rb"""charset\s*=\s*["']?([\w-]+)""", re.I)
+FIRST, LAST = re.compile(r"[^\W_]+"), re.compile(r"[^\W_]+$")
+
+
+def links_meet(raw):
+    """The pairs of words that end one link and begin the next, to another address, with nothing between."""
+    try:
+        s = raw.decode(CHARSET.search(raw[:4096])[1].decode(), "replace")
+    except (TypeError, LookupError):
+        s = raw.decode("utf-8", "replace")
+    segments, pos, link = [], 0, None  # texts, each with the address of its link
+    for m in SKIP_TAG.finditer(s):
+        if m.start() > pos:
+            segments.append((html.unescape(s[pos : m.start()]), link))
+        pos = m.end()
+        if m[3] and m[3].lower() == "a":
+            h = None if m[2] else HREF.search(m[4])
+            link = (h[1] or h[2] or h[3] or "").strip() or None if h else None
+    joined = []  # the texts of one link that follow each other are one
+    for t, h in segments:
+        if joined and joined[-1][1] == h:
+            joined[-1][0] += t
+        else:
+            joined.append([t, h])
+    pairs = set()
+    for (a, x), (b, y) in zip(joined, joined[1:]):
+        if x and y and (p := LAST.search(a[-200:])) and (q := FIRST.match(b)):
+            pairs.add((p[0].casefold(), q[0].casefold()))
+    return pairs
+
+
+def apart(tokens, want, pairs):
+    """The words of want that these tokens give as the words of links that meet, how often, and those words."""
+    found, used = collections.Counter(), set()
+    if not pairs:
+        return found, used
+    longest = max(map(len, want), default=0)
+    for i in range(len(tokens) - 1):
+        x, j = tokens[i], i + 1
+        while j < len(tokens) and (tokens[j - 1], tokens[j]) in pairs and len(x) + len(tokens[j]) <= longest:
+            x += tokens[j]
+            j += 1
+            if x in want:
+                found[x] += 1
+                used.update(tokens[i:j])
+    return found, used
+
+
 def words(path):
+    return collections.Counter(tokens(path))
+
+
+def tokens(path):
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             s = f.read()
     except FileNotFoundError:
-        return collections.Counter()
+        return []
     s = SUPER.sub("", DIVIDED.sub("", s))  # m<sup>2</sup> is the m2 of a tool that marks nothing
     s = ESCAPE.sub(lambda m: m[1] or " ", NOT_TEXT.sub(" ", FIELD.sub("", s) if "/eml/" in path else s)).replace("*", "").replace("\xad", "")
-    return collections.Counter(w.casefold() for w in WORD.findall(s))
+    return [w.casefold() for w in WORD.findall(s)]
 
 
 def agreed(others):
@@ -136,13 +197,15 @@ def witnesses(fmt, t, got):
 def one(a):
     base, tools, name, ref = a
     fmt = os.path.basename(base)
-    got = {t: words(f"{base}/{t}/{name}") for t in tools}
+    said = {t: tokens(f"{base}/{t}/{name}") for t in tools}
+    got = {t: collections.Counter(x) for t, x in said.items()}
     browser = words(f"{ref}/{name}") if ref else None
     nums = {t: numbers(f"{base}/{t}/{name}") for t in tools}
-    stated = set()
+    stated, pairs = set(), set()
     if ref:
         with open(f"{SET}/html/{name[:-4]}", "rb") as f:
-            src = html.unescape(f.read().decode("utf-8", "replace"))
+            raw = f.read()
+        src, pairs = html.unescape(raw.decode("utf-8", "replace")), links_meet(raw)
         stated = {w.casefold() for m in STATED.finditer(src) for w in WORD.findall(m[1] or m[2] or m[3] or "")}
     out = {}
     for t in tools:
@@ -155,11 +218,12 @@ def one(a):
         d = [v for v, n in collections.Counter(v for s in by.values() for v in s).items() if n > 1]
         if len(w) < 20:
             continue
-        r = {"words": sum(x in g for x in w) / len(w), "counted": sum(min(g[x], n) for x, n in w.items()) / sum(w.values()), "nothing": int(not g)}
+        found, used = apart(said[t], {x for x, n in w.items() if g[x] < n}, pairs)
+        r = {"words": sum(x in g or x in found for x in w) / len(w), "counted": sum(min(g[x] + found[x], n) for x, n in w.items()) / sum(w.values()), "nothing": int(not g)}
         if len(d) >= 5:
             r["exact"], r["shown"] = 1 - len(inexact(d, nums[t])) / len(d), 1 - len(lacking(d, nums[t])) / len(d)
         if ref:
-            mine = [x for x in g if not x.isdigit() and (x in browser or x not in stated)]
+            mine = [x for x in g if not x.isdigit() and (x in browser or x not in stated and x not in used)]
             p = sum(x in browser for x in mine) / len(mine) if mine else 0.0
             r["precision"], r["f1"] = p, 2 * p * r["words"] / (p + r["words"]) if p + r["words"] else 0.0
         out[t] = r

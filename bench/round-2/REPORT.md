@@ -1,7 +1,8 @@
 # go-fast v0.13.1 beside other tools, round 2
 
 8,900 files that nobody had opened, drawn by script from Common Crawl CC-MAIN-2026-51 after go-fast v0.13.1 was released and the
-rules were fixed. No setting and no rule was changed between the draw and these figures.
+rules were fixed. No setting and no rule was changed between the draw and the first figures. One rule was changed after them, for
+web pages alone, and both rounds were scored again from the same texts: see there.
 
 - **words**, **numbers**: the share, in per cent, of what two other tools agree on (web pages: what a browser shows; ods numbers,
   exact: the values stored in the files) that the tool gives. **exact**: the same value to 15 digits. **as shown**: rounded counts too.
@@ -62,17 +63,21 @@ rules were fixed. No setting and no rule was changed between the draw and these 
 | tool | words | precision | numbers, exact | numbers, as shown | headings | tables | links | seconds | peak MB | failed |
 |---|---|---|---|---|---|---|---|---|---|---|
 | go-fast, text | 99.7 | 92.1 | 98.6 | 99.2 | 8 | 0 | 3 | 0.27 | 348 | 0 |
-| go-fast, Markdown | 99.2 | 91.6 | 99.0 | 99.5 | 2744 | 595 | 2860 | 0.36 | 299 | 0 |
+| go-fast, Markdown | 99.7 | 92.0 | 99.0 | 99.5 | 2744 | 595 | 2860 | 0.36 | 299 | 0 |
 | go-fast, everything with picture data | – | – | – | – | in JSON | in JSON | in JSON | 0.40 | 320 | 0 |
-| go-fast, Markdown without what the page hides | 99.0 | 95.0 | 96.3 | 97.9 | 2725 | 580 | 2850 | 0.35 | 327 | 0 |
-| inscriptis | 98.6 | 93.5 | 95.0 | 97.0 | 0 | 0 | 2 | 1.03 | 1298 | 0 |
-| markitdown | 98.6 | 91.3 | 98.4 | 99.1 | 2739 | 611 | 2847 | 5.44 | 4875 | 0 |
-| bs4_lxml | 98.3 | 91.7 | 94.5 | 96.1 | 9 | 0 | 2 | 2.04 | 1807 | 0 |
-| html2text | 98.3 | 90.6 | 99.0 | 99.5 | 2680 | 566 | 2862 | 27.13 | 1178 | 0 |
-| selectolax | 97.8 | 91.5 | 94.6 | 96.2 | 9 | 0 | 2 | 2.58 | 732 | 0 |
+| go-fast, Markdown without what the page hides | 99.5 | 95.5 | 96.3 | 97.9 | 2725 | 580 | 2850 | 0.35 | 327 | 0 |
+| markitdown | 99.0 | 91.7 | 98.4 | 99.1 | 2739 | 611 | 2847 | 5.44 | 4875 | 0 |
+| bs4_lxml | 98.8 | 92.0 | 94.5 | 96.1 | 9 | 0 | 2 | 2.04 | 1807 | 0 |
+| html2text | 98.8 | 91.0 | 99.0 | 99.5 | 2680 | 566 | 2862 | 27.13 | 1178 | 0 |
+| inscriptis | 98.7 | 93.5 | 95.0 | 97.0 | 0 | 0 | 2 | 1.03 | 1298 | 0 |
+| selectolax | 98.3 | 91.9 | 94.6 | 96.2 | 9 | 0 | 2 | 2.58 | 732 | 0 |
 | resiliparse | 95.4 | 92.4 | 94.4 | 96.8 | 7 | 0 | 3 | 2.82 | 971 | 0 |
-| pandoc | 76.6 | 92.8 | 78.5 | 84.6 | 6 | 1 | 7 | 88.64 | 10041 | 3 |
-| kreuzberg | 64.9 | 94.4 | 59.3 | 68.2 | 219 | 62 | 2511 | 0.77 | 1986 | 0 |
+| pandoc | 76.7 | 92.8 | 78.5 | 84.6 | 6 | 1 | 7 | 88.64 | 10041 | 3 |
+| kreuzberg | 65.0 | 94.4 | 59.3 | 68.2 | 219 | 62 | 2511 | 0.77 | 1986 | 0 |
+
+Scored again on 2026-12-24 with links apart (RULES.md). The words were, with the rule before: go-fast text 99.7, go-fast Markdown 99.2,
+go-fast Markdown without what the page hides 99.0, markitdown 98.6, bs4_lxml 98.3, html2text 98.3, inscriptis 98.6, selectolax 97.8,
+resiliparse 95.4, pandoc 76.6, kreuzberg 64.9.
 
 ## odp, 100 files
 

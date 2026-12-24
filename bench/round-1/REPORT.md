@@ -64,17 +64,21 @@ has seen. Round 2, on files nobody has opened, is the fair test.
 | tool | words | precision | numbers, exact | numbers, as shown | headings | tables | links | seconds | peak MB | failed |
 |---|---|---|---|---|---|---|---|---|---|---|
 | go-fast, text | 99.8 | 93.6 | 99.0 | 99.5 | 7 | 0 | 2 | 0.28 | 299 | 0 |
-| go-fast, Markdown | 99.4 | 93.1 | 99.2 | 99.6 | 2749 | 563 | 2859 | 0.35 | 276 | 0 |
+| go-fast, Markdown | 99.8 | 93.4 | 99.2 | 99.6 | 2749 | 563 | 2859 | 0.35 | 276 | 0 |
 | go-fast, everything with picture data | – | – | – | – | in JSON | in JSON | in JSON | 0.39 | 359 | 0 |
-| go-fast, Markdown without what the page hides | 99.2 | 96.2 | 96.7 | 98.2 | 2732 | 545 | 2848 | 0.35 | 246 | 0 |
-| inscriptis | 98.7 | 94.9 | 95.2 | 97.2 | 0 | 0 | 2 | 0.90 | 1248 | 0 |
-| markitdown | 98.6 | 92.8 | 98.4 | 99.1 | 2739 | 571 | 2843 | 5.37 | 4528 | 0 |
-| bs4_lxml | 98.6 | 93.0 | 94.7 | 96.4 | 5 | 1 | 2 | 1.86 | 1851 | 0 |
-| html2text | 98.2 | 91.9 | 98.9 | 99.4 | 2682 | 529 | 2848 | 2.97 | 1115 | 1 |
-| selectolax | 97.9 | 92.7 | 94.7 | 96.4 | 5 | 1 | 1 | 0.78 | 896 | 0 |
+| go-fast, Markdown without what the page hides | 99.5 | 96.5 | 96.7 | 98.2 | 2732 | 545 | 2848 | 0.35 | 246 | 0 |
+| markitdown | 99.0 | 93.1 | 98.4 | 99.1 | 2739 | 571 | 2843 | 5.37 | 4528 | 0 |
+| bs4_lxml | 98.9 | 93.3 | 94.7 | 96.4 | 5 | 1 | 2 | 1.86 | 1851 | 0 |
+| inscriptis | 98.8 | 94.9 | 95.2 | 97.2 | 0 | 0 | 2 | 0.90 | 1248 | 0 |
+| html2text | 98.6 | 92.2 | 98.9 | 99.4 | 2682 | 529 | 2848 | 2.97 | 1115 | 1 |
+| selectolax | 98.3 | 93.0 | 94.7 | 96.4 | 5 | 1 | 1 | 0.78 | 896 | 0 |
 | resiliparse | 95.9 | 93.6 | 95.6 | 97.6 | 6 | 0 | 2 | 0.91 | 1029 | 0 |
-| pandoc | 77.5 | 93.4 | 77.8 | 83.4 | 4 | 2 | 1 | 103.62 | 8354 | 2 |
-| kreuzberg | 65.6 | 95.0 | 59.9 | 68.8 | 237 | 59 | 2530 | 0.73 | 2122 | 0 |
+| pandoc | 77.6 | 93.4 | 77.8 | 83.4 | 4 | 2 | 1 | 103.62 | 8354 | 2 |
+| kreuzberg | 65.6 | 95.1 | 59.9 | 68.8 | 237 | 59 | 2530 | 0.73 | 2122 | 0 |
+
+Scored again on 2026-12-24 with links apart (RULES.md). The words were, with the rule before: go-fast text 99.8, go-fast Markdown 99.4,
+go-fast Markdown without what the page hides 99.2, markitdown 98.6, bs4_lxml 98.6, inscriptis 98.7, html2text 98.2, selectolax 97.9,
+resiliparse 95.9, pandoc 77.5, kreuzberg 65.6.
 
 ## odp, 100 files
 
