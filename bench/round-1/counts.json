@@ -1,0 +1,113 @@
+{
+ "crawl": "CC-MAIN-2026-47",
+ "seed": 20261222,
+ "known": 270103,
+ "formats": {
+  "docx": {
+   "found": 66844,
+   "after the limit of a host": 24744,
+   "bytes": 118123389,
+   "had already": 1,
+   "not of the format": 1,
+   "files": 500
+  },
+  "xlsx": {
+   "found": 35265,
+   "after the limit of a host": 10389,
+   "bytes": 85947042,
+   "had already": 1,
+   "files": 500
+  },
+  "pptx": {
+   "found": 3705,
+   "after the limit of a host": 1934,
+   "bytes": 433911644,
+   "had already": 4,
+   "files": 300
+  },
+  "doc": {
+   "found": 40422,
+   "after the limit of a host": 13884,
+   "bytes": 86626255,
+   "had already": 1,
+   "files": 500
+  },
+  "xls": {
+   "found": 17367,
+   "after the limit of a host": 5018,
+   "bytes": 52856826,
+   "had already": 3,
+   "not of the format": 1,
+   "files": 300
+  },
+  "ppt": {
+   "found": 1880,
+   "after the limit of a host": 729,
+   "bytes": 219611138,
+   "had already": 4,
+   "not of the format": 1,
+   "files": 200
+  },
+  "odt": {
+   "found": 20606,
+   "after the limit of a host": 9216,
+   "bytes": 60134700,
+   "not fetched": 6,
+   "had already": 1,
+   "files": 300
+  },
+  "ods": {
+   "found": 10766,
+   "after the limit of a host": 2648,
+   "bytes": 22516211,
+   "files": 200
+  },
+  "odp": {
+   "found": 806,
+   "after the limit of a host": 526,
+   "bytes": 87373128,
+   "files": 100
+  },
+  "rtf": {
+   "found": 13127,
+   "after the limit of a host": 2339,
+   "bytes": 130221247,
+   "not of the format": 7,
+   "had already": 5,
+   "files": 500
+  },
+  "pdf": {
+   "found": 194719,
+   "after the limit of a host": 167776,
+   "bytes": 808075090,
+   "files": 1000
+  },
+  "html": {
+   "found": 108062,
+   "after the limit of a host": 107884,
+   "bytes": 537862305,
+   "not fetched": 12,
+   "had already": 9,
+   "files": 3000
+  },
+  "epub": {
+   "found": 33305,
+   "after the limit of a host": 6075,
+   "bytes": 137738423,
+   "files": 200
+  },
+  "xml": {
+   "found": 525839,
+   "after the limit of a host": 302521,
+   "bytes": 34567563,
+   "files": 1000
+  },
+  "eml": {
+   "found": 10561,
+   "after the limit of a host": 1560,
+   "bytes": 23529431,
+   "had already": 19,
+   "files": 300
+  }
+ }
+}

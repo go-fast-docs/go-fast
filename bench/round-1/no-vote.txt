@@ -1,0 +1,39 @@
+docx  markitdown    files  487 words  99.8 exact  99.8
+docx  go-fast       files  487 words  99.7 exact  99.8
+docx  go-fast-text  files  487 words  99.7 exact  99.8
+docx  kreuzberg     files  487 words  99.3 exact  95.7
+docx  pandoc        files  487 words  99.1 exact  99.0
+docx  docx2txt      files  487 words  98.2 exact  94.1
+docx  python_docx   files  487 words  96.1 exact  91.3
+epub  go-fast       files  194 words  99.9 exact  99.7
+epub  go-fast-text  files  194 words  99.9 exact  99.9
+epub  ebooklib      files  194 words  98.3 exact  97.9
+epub  pandoc        files  194 words  97.6 exact  96.2
+epub  markitdown    files  194 words  96.5 exact  96.1
+epub  kreuzberg     files  194 words  88.1 exact  85.2
+odt   go-fast-text  files  285 words 100.0 exact 100.0
+odt   go-fast       files  285 words 100.0 exact 100.0
+odt   odfpy         files  285 words  99.6 exact 100.0
+odt   pandoc        files  285 words  98.8 exact  98.1
+odt   kreuzberg     files  285 words  75.3 exact  78.8
+rtf   kreuzberg     files  433 words  99.1 exact  98.9
+rtf   go-fast-text  files  433 words  98.6 exact  99.9
+rtf   go-fast       files  433 words  98.6 exact  99.7
+rtf   striprtf      files  433 words  98.1 exact  99.1
+rtf   pandoc        files  433 words  79.3 exact  95.2
+eml fewer than three engines
+xml fewer than three engines
+xls fewer than three engines
+xlsx fewer than three engines
+pptx fewer than three engines
+ods fewer than three engines
+pdf   pypdfium2     files  877 words  97.6 exact  98.6
+pdf   go-fast       files  877 words  97.6 exact  98.4
+pdf   go-fast-text  files  877 words  97.5 exact  98.3
+pdf   pdftotext     files  877 words  97.5 exact  98.3
+pdf   pymupdf       files  877 words  97.4 exact  98.2
+pdf   kreuzberg     files  877 words  97.0 exact  97.8
+pdf   pypdf         files  877 words  96.1 exact  97.6
+pdf   markitdown    files  877 words  94.8 exact  97.1
+pdf   pdfplumber    files  877 words  94.4 exact  97.5
+pdf   pymupdf4llm   files  877 words  87.0 exact  88.0

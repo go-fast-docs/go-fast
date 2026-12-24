@@ -178,6 +178,38 @@ A zip whose members overlap is refused: no real archive shares bytes between mem
 
 As one document (`Extractor.Extract`, or embedded in a document), an archive has format `zip`, `tar` or `gzip`. It has one empty `body` part, with `part.no_text` at info, and its members are its children. A member left out (encrypted, a name that is not a path inside the archive, damaged) is a child with a warning that says why. At most 10,000 members are children (`Extractor.MaxArchiveMembers`), read or left out; the rest are counted in a `limit.exceeded` warning on the archive's document. The bound is 10,000 where go-fast-odf, go-fast-rtf, go-fast-msbin and go-fast-pdf list at most 4,096 embedded objects, because an archive's members are documents in their own right, which an ordinary archive holds by the thousand; it is go-fast-xml's bound on the documents one file hands over.
 
+## Beside other tools
+
+gofast v0.13.1 and 26 other tools read the same 8,900 files, drawn by script from Common Crawl after the release. Nobody had opened them, and
+the rules were fixed before the draw. The full tables, the rules, the scripts and the raw figures are in [`bench`](bench).
+
+| Format | Files | go-fast, text | go-fast, Markdown | Fastest other tool | Words found | Best other tool | Exact numbers | Best other tool |
+|---|---|---|---|---|---|---|---|---|
+| pdf | 1,000 | 0.55 s | 0.59 s | 1.12 s, pypdfium2 | 97.0 | 97.1, pdftotext and pypdfium2 | 98.4 | 98.8, pypdfium2 |
+| docx | 500 | 0.15 s | 0.16 s | 0.38 s, kreuzberg | 99.9 | 98.6, markitdown | 99.7 | 95.6, pandoc |
+| xlsx | 500 | 0.28 s | 0.31 s | 1.94 s, kreuzberg | 99.7 | 99.5, kreuzberg | 99.5 | 99.4, kreuzberg |
+| pptx | 300 | 0.10 s | 0.10 s | 0.11 s, kreuzberg | 99.9 | 99.8, markitdown | 97.6 | 98.9, markitdown |
+| doc | 500 | 0.06 s | 0.06 s | 0.15 s, kreuzberg | – | – | – | – |
+| xls | 300 | 0.07 s | 0.08 s | 0.09 s, calamine | 99.5 | 97.3, calamine and kreuzberg | 99.0 | 97.4, calamine |
+| ppt | 200 | 0.08 s | 0.08 s | 0.06 s, kreuzberg | – | – | – | – |
+| odt | 300 | 0.24 s | 0.25 s | 0.24 s, kreuzberg | 100.0 | 99.9, odfpy | 100.0 | 96.1, odfpy |
+| ods | 200 | 0.75 s | 0.77 s | 1.28 s, calamine | 100.0 | 98.0, calamine and kreuzberg | 99.7 | 99.3, calamine and kreuzberg |
+| odp | 100 | 0.04 s | 0.04 s | 0.69 s, odfpy | – | – | – | – |
+| rtf | 500 | 0.11 s | 0.21 s | 1.12 s, striprtf | 99.8 | 98.0, striprtf | 100.0 | 97.6, striprtf |
+| html | 3,000 | 0.27 s | 0.36 s | 0.77 s, kreuzberg | 99.7 | 98.6, inscriptis and markitdown | 98.6 | 99.0, html2text |
+| xml | 1,000 | 0.16 s | 0.17 s | 0.09 s, lxml | 99.4 | 99.9, kreuzberg | 99.4 | 100.0, kreuzberg |
+| epub | 200 | 0.12 s | 0.14 s | 0.15 s, ebooklib | 99.9 | 98.8, ebooklib | 99.7 | 97.2, ebooklib |
+| eml | 300 | 0.07 s | 0.08 s | 0.08 s, Python's email | 98.5 | 96.4, kreuzberg | 98.3 | 96.8, Python's email |
+
+- **Times** are for all files of the format with 24 workers on a 12-core Ryzen 9 9900X: the median of five runs, each tool in one long-lived process that
+  reads the files from memory. Tools that give text alone are to be compared with the first column.
+- **Words found** and **exact numbers** are the share, in per cent, of what at least two other tools agree on; for web pages, of what a browser shows; for the
+  numbers of `.ods`, of the values the files store. They are for go-fast's plain text. "–": fewer than three tools read the format, so there is nothing to agree on.
+- **Where go-fast is behind:** the time of `.ppt` and of XML; the words and numbers of XML and PDF; the numbers of `.pptx`; and, by 0.4, those of web pages (in Markdown, 99.0, it is level). With one worker,
+  kreuzberg is faster on `.pptx` too (0.52 s, go-fast 0.60 s).
+- With a yardstick in which go-fast has no say, the best other tool finds 97.6 % of the words in PDF (pdftotext; go-fast 97.0), and markitdown is
+  level on the words of `.docx` and 0.1 ahead on its numbers.
+
 ## The command
 
 ```
