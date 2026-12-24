@@ -79,3 +79,14 @@
 - Nobody opens, lists, names or diffs a file or a text of round 2 before its results are published. Only counts leave the programs.
 - The scorer, the settings of the tools and these rules do not change between the first timed run and the results. A fault of the
   runner found in between is mended, written down here with the time, and what it touched is run again for every tool.
+
+## Changed after round 2 was published (2026-12-24)
+- Links apart, for the words of web pages. Where two links to different addresses follow each other with nothing between them, a
+  browser's text runs them together ("ContactAboutServices"), and a tool that writes the words apart was marked down twice: for a
+  word it did not give, and for words that are extra. Such words are now found, and not extra. A tool that runs them together is not
+  marked down either. The page's source says where such links meet; a word that a tool breaks at any other place is not found, as before.
+- Why: go-fast's text ran such links together until go-fast-html #141, which writes them apart, and by the old rule that lost it 0.35 in
+  round 2 (99.66 to 99.31) though no word was lost. By the new one it gains 0.10 (99.67 to 99.77). The texts scored here are those of the
+  rounds, made before that change.
+- Every tool was scored again by it, in both rounds, from the same texts. It gives most to the tools that wrote these links apart:
+  in round 2 0.5 to bs4_lxml, selectolax, html2text, markitdown and go-fast's Markdown each, and nothing to go-fast's plain text.

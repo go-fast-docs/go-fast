@@ -31,7 +31,9 @@ The files themselves are not here: they belong to others. The archive, offset an
 
 - 410 of the 17,800 addresses are left out of the manifests (`left out`): they hold a mail address, or something that may be a key or a
   session. The SHA-256 and the place in the crawl are there. The manifest's own SHA-256 in `round-1/FROZEN.txt` is that of the complete one.
-- In `RULES.md` a name is replaced by "the maintainer", so its SHA-256 is not the one in `round-2/FROZEN.txt`. Those of the scripts listed there are.
+- In `RULES.md` a name is replaced by "the maintainer", so its SHA-256 is not the one in `round-2/FROZEN.txt`. Those of the scripts listed there are,
+  but for `score.py`: the rule "links apart" was added to it after round 2 was published, and the web pages of both rounds were scored
+  again (`RULES.md`, the last section). The frozen one is in this repository's history, at commit fc1fc8d.
 - `novote.py` and `stored.py` take their folders as arguments; they had them written in. They give the same figures.
 - `round-1/FROZEN.txt` is of the rules and `draw.py` as they were for round 1.
 - For round 2, `report.py` was given only the timed runs with 24 workers, numbered 0, the number it reads; the two last sections of the

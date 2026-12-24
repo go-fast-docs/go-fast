@@ -196,14 +196,14 @@ the rules were fixed before the draw. The full tables, the rules, the scripts an
 | ods | 200 | 0.75 s | 0.77 s | 1.28 s, calamine | 100.0 | 98.0, calamine and kreuzberg | 99.7 | 99.3, calamine and kreuzberg |
 | odp | 100 | 0.04 s | 0.04 s | 0.69 s, odfpy | – | – | – | – |
 | rtf | 500 | 0.11 s | 0.21 s | 1.12 s, striprtf | 99.8 | 98.0, striprtf | 100.0 | 97.6, striprtf |
-| html | 3,000 | 0.27 s | 0.36 s | 0.77 s, kreuzberg | 99.7 | 98.6, inscriptis and markitdown | 98.6 | 99.0, html2text |
+| html | 3,000 | 0.27 s | 0.36 s | 0.77 s, kreuzberg | 99.7 | 99.0, markitdown | 98.6 | 99.0, html2text |
 | xml | 1,000 | 0.16 s | 0.17 s | 0.09 s, lxml | 99.4 | 99.9, kreuzberg | 99.4 | 100.0, kreuzberg |
 | epub | 200 | 0.12 s | 0.14 s | 0.15 s, ebooklib | 99.9 | 98.8, ebooklib | 99.7 | 97.2, ebooklib |
 | eml | 300 | 0.07 s | 0.08 s | 0.08 s, Python's email | 98.5 | 96.4, kreuzberg | 98.3 | 96.8, Python's email |
 
 - **Times** are for all files of the format with 24 workers on a 12-core Ryzen 9 9900X: the median of five runs, each tool in one long-lived process that
   reads the files from memory. Tools that give text alone are to be compared with the first column.
-- **Words found** and **exact numbers** are the share, in per cent, of what at least two other tools agree on; for web pages, of what a browser shows; for the
+- **Words found** and **exact numbers** are the share, in per cent, of what at least two other tools agree on; for web pages, of what a browser shows (scored again on 2026-12-24: [`RULES.md`](bench/RULES.md)); for the
   numbers of `.ods`, of the values the files store. They are for go-fast's plain text. "–": fewer than three tools read the format, so there is nothing to agree on.
 - **Where go-fast is behind:** the time of `.ppt` and of XML; the words and numbers of XML and PDF; the numbers of `.pptx`; and, by 0.4, those of web pages (in Markdown, 99.0, it is level). With one worker,
   kreuzberg is faster on `.pptx` too (0.52 s, go-fast 0.60 s).
