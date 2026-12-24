@@ -1,0 +1,125 @@
+{
+ "crawl": "CC-MAIN-2026-51",
+ "seed": 20261223,
+ "known": 279003,
+ "formats": {
+  "docx": {
+   "found": 61973,
+   "address drawn before": 4,
+   "after the limit of a host": 24852,
+   "bytes": 87097525,
+   "had already": 3,
+   "files": 500
+  },
+  "xlsx": {
+   "found": 37057,
+   "address drawn before": 1,
+   "after the limit of a host": 10241,
+   "bytes": 67911857,
+   "not of the format": 1,
+   "had already": 2,
+   "files": 500
+  },
+  "pptx": {
+   "found": 2990,
+   "address drawn before": 4,
+   "after the limit of a host": 1999,
+   "bytes": 485663717,
+   "had already": 4,
+   "not of the format": 1,
+   "files": 300
+  },
+  "doc": {
+   "found": 34578,
+   "address drawn before": 3,
+   "after the limit of a host": 14148,
+   "bytes": 105887931,
+   "had already": 4,
+   "not of the format": 2,
+   "files": 500
+  },
+  "xls": {
+   "found": 15594,
+   "address drawn before": 4,
+   "after the limit of a host": 4892,
+   "bytes": 55541132,
+   "not of the format": 1,
+   "had already": 2,
+   "files": 300
+  },
+  "ppt": {
+   "found": 1683,
+   "after the limit of a host": 644,
+   "bytes": 217233436,
+   "had already": 1,
+   "not fetched": 6,
+   "not of the format": 1,
+   "files": 200
+  },
+  "odt": {
+   "found": 20114,
+   "after the limit of a host": 8781,
+   "bytes": 51204805,
+   "had already": 3,
+   "files": 300
+  },
+  "ods": {
+   "found": 9521,
+   "after the limit of a host": 2579,
+   "bytes": 19160144,
+   "files": 200
+  },
+  "odp": {
+   "found": 659,
+   "after the limit of a host": 487,
+   "bytes": 110693988,
+   "had already": 2,
+   "files": 100
+  },
+  "rtf": {
+   "found": 11438,
+   "after the limit of a host": 2302,
+   "bytes": 120516447,
+   "not of the format": 3,
+   "had already": 4,
+   "files": 500
+  },
+  "pdf": {
+   "found": 185078,
+   "after the limit of a host": 161501,
+   "bytes": 729787824,
+   "not fetched": 6,
+   "files": 1000
+  },
+  "html": {
+   "found": 116419,
+   "after the limit of a host": 116282,
+   "bytes": 587734879,
+   "had already": 10,
+   "not fetched": 6,
+   "files": 3000
+  },
+  "epub": {
+   "found": 32520,
+   "after the limit of a host": 5866,
+   "bytes": 120249845,
+   "files": 200
+  },
+  "xml": {
+   "found": 514333,
+   "address drawn before": 2,
+   "after the limit of a host": 302021,
+   "bytes": 39617480,
+   "not of the format": 2,
+   "had already": 1,
+   "files": 1000
+  },
+  "eml": {
+   "found": 28156,
+   "after the limit of a host": 1503,
+   "bytes": 23035896,
+   "had already": 21,
+   "files": 300
+  }
+ }
+}

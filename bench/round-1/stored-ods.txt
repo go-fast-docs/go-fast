@@ -1,0 +1,5 @@
+ods stored values calamine files 140 exact 98.6
+ods stored values go-fast files 140 exact 99.7
+ods stored values go-fast-text files 140 exact 99.7
+ods stored values kreuzberg files 140 exact 98.6
+ods stored values odfpy files 140 exact 87.2
