@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.15.0 (2026-12-24)
+
+- **Pins go-fast-core v0.15.1, go-fast-html v0.20.0, go-fast-xml v0.22.0, go-fast-msbin v0.17.2 and go-fast-pdf v0.17.1.** Each library's changelog has the detail; what reaches this command, one line each:
+  - go-fast-html v0.20.0 (from v0.19.1): there is a space between two links to different addresses that follow each other with nothing between them, `Contact About Services` where it was `ContactAboutServices`; the numbers of an ordered list in a table cell are in the cell's text.
+  - go-fast-xml v0.22.0 (from v0.21.0): an author whose name a JATS article gives in several forms is one author; 18 % less processor time on 1,000 XML files.
+  - go-fast-pdf v0.17.1 (from v0.17.0): text drawn out of its order is read where it stands, `23 mai 2023, page 4535`; a line justified by character spacing alone is read as words; glyph names that are character codes in hexadecimal are read; a compressed page whose `stream` keyword has a space after it is no longer empty.
+  - go-fast-core v0.15.1 (from v0.15.0) and go-fast-msbin v0.17.2 (from v0.17.1): `.ppt` files take 15 % less time, `.doc` 10 % and `.xls` 6 %; what is written is the same.
+
 ## v0.14.0 (2026-12-23)
 
 - **Pins go-fast-pdf v0.17.0, go-fast-rtf v0.16.1, go-fast-msbin v0.17.1 and go-fast-ooxml v0.19.1.** Each library's changelog has the detail; what reaches this command, one line each:
