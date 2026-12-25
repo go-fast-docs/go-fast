@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.16.0 (2026-12-25)
+
+- **Pins go-fast-core v0.15.2, go-fast-html v0.20.2, go-fast-xml v0.22.1, go-fast-ooxml v0.19.2, go-fast-msbin v0.18.0 and go-fast-pdf v0.17.2.** Each library's changelog has the detail; what reaches this command, one line each:
+  - go-fast-msbin v0.18.0 (from v0.17.2): a file wrapped in an embedded object of a `.ppt`, such as a Word document, a workbook or a PDF, is read as a document of its own; it was listed as `child.unsupported`. The text drawn in its picture on the slide is then left out, as for every embedded document that is read. `.ppt` files take about 7% less time.
+  - go-fast-html v0.20.2 (from v0.20.0): no space is put between a link and the punctuation after it, or before a link without text, `Naiktari,Pratima` where it was `Naiktari ,Pratima`; 3,000 web pages take 14% less time with one worker, 200 EPUB books 8%.
+  - go-fast-xml v0.22.1 (from v0.22.0): the first XML file of a process is read about 28 ms sooner, and small files faster.
+  - go-fast-ooxml v0.19.2 (from v0.19.1): `.pptx` files are read about 4.5% faster.
+  - go-fast-pdf v0.17.2 (from v0.17.1): batches are read faster, 24 documents at once in 160 ms instead of 173.
+  - go-fast-core v0.15.2 (from v0.15.1): the text of blocks is built faster in every format.
+
 ## v0.15.0 (2026-12-24)
 
 - **Pins go-fast-core v0.15.1, go-fast-html v0.20.0, go-fast-xml v0.22.0, go-fast-msbin v0.17.2 and go-fast-pdf v0.17.1.** Each library's changelog has the detail; what reaches this command, one line each:
