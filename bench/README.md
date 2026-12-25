@@ -7,6 +7,9 @@ Two rounds of one comparison: 8,900 files each, in 15 formats, drawn by script f
 | [1](round-1/REPORT.md) | CC-MAIN-2026-47 | v0.13.0 | A learning set: its files were opened, and go-fast was improved on them. Its times are preliminary |
 | [2](round-2/REPORT.md) | CC-MAIN-2026-51 | v0.13.1 | The fair test: nobody had opened a file when the figures were made |
 
+[`speed-2026-12-25`](speed-2026-12-25/REPORT.md) has the times and the memory again, with go-fast v0.15.0, and what each setting of Go's garbage collector
+costs and gives. Its files are those of both rounds, so it says nothing new of the text.
+
 [`RULES.md`](RULES.md) has the rules, with each change to them and its date.
 
 ## What is here
@@ -15,6 +18,7 @@ Two rounds of one comparison: 8,900 files each, in 15 formats, drawn by script f
 |---|---|
 | `draw.py` | draws the files (round 1 used `round-1/draw.py`) |
 | `bench.py`, `pytools.py`, `gogofast` | run the tools: the settings of each other tool are in `pytools.py`, go-fast's in `gogofast/main.go` |
+| `gogc.py` | runs go-fast with three settings of Go's garbage collector; it reads the lists from the folders `set` and `set2` beside its own folder |
 | `reference_html.py` | the text a browser shows for each web page |
 | `score.py`, `novote.py`, `stored.py` | the shares of words and numbers; the same without go-fast's vote; the numbers `.ods` files store |
 | `report.py` | writes the tables of a report |
