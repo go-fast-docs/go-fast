@@ -370,13 +370,11 @@ func (c *config) process(ctx context.Context, inputs []input, stdin io.Reader, s
 
 	var wg sync.WaitGroup
 	for range c.jobs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for t := range tasks {
 				results <- c.extract(ctx, t)
 			}
-		}()
+		})
 	}
 	go func() {
 		wg.Wait()
@@ -1140,7 +1138,7 @@ const maxElement = 200
 
 // shortened reports whether outputPath shortens an element of rel.
 func shortened(rel string) bool {
-	for _, el := range strings.Split(filepath.ToSlash(rel), "/") {
+	for el := range strings.SplitSeq(filepath.ToSlash(rel), "/") {
 		if len(el) > maxElement {
 			return true
 		}
@@ -1169,7 +1167,7 @@ func shorten(el string) string {
 // device name such as CON or NUL, no name longer than maxElement bytes).
 func outputPath(dir, rel, ext string) (string, error) {
 	var parts []string
-	for _, el := range strings.Split(filepath.ToSlash(rel), "/") {
+	for el := range strings.SplitSeq(filepath.ToSlash(rel), "/") {
 		switch el {
 		case "", ".":
 			continue

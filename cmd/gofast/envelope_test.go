@@ -27,7 +27,7 @@ type envelope struct {
 func envelopes(t *testing.T, out string) []envelope {
 	t.Helper()
 	var es []envelope
-	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSuffix(out, "\n"), "\n") {
 		if line == "" {
 			continue
 		}

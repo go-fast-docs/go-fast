@@ -1,0 +1,4 @@
+- **`SECURITY.md`** says what the library promises about files from strangers, what it leaves to the caller, and how to report a problem.
+- **The package documentation has an example that runs** (`ExampleExtractor_Extract`).
+- **The code is written as Go 1.26 has it.** `go fix` was run over it (`min` and `max`, ranges over numbers and the like). Nothing it gives changes.
+- **The workflow that fuzzes is named Weekly.** It was still named Nightly, and has run once a week since 2026-12-24.
