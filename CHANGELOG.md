@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.17.0 (2026-12-26)
+
+- **Pins go-fast-pdf v0.18.0, go-fast-msbin v0.19.0 and go-fast-email v0.17.0.** Each library's changelog has the detail; what reaches this command, one line each:
+  - go-fast-pdf v0.18.0 (from v0.17.2): the description a tagged PDF gives of a formula, in words or as LaTeX, follows the block the formula is in, as a note; the description of a chart or a logo drawn with lines, which has no image to carry it, is a note where the figure stands.
+  - go-fast-msbin v0.19.0 (from v0.18.1): headings and lists of Word 6 and 95 documents have their numbers, `2.2.1 HTTP Request` where it was `HTTP Request`; a table row with an empty cell is no longer cut there.
+  - go-fast-email v0.17.0 (from v0.16.1): the details of Outlook appointments, tasks, contacts and contact lists are read, in `.msg` and `winmail.dat`: when, where, how it repeats, addresses, members; Japanese messages that name ISO-2022-JP are no longer garbled.
+
 ## v0.16.1 (2026-12-26)
 
 - **Pins go-fast-core v0.15.3, go-fast-msbin v0.18.1, go-fast-ooxml v0.19.3, go-fast-email v0.16.1 and go-fast-rtf v0.16.2.** Each library's changelog has the detail; what reaches this command, one line each:
