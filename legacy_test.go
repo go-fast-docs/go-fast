@@ -42,7 +42,7 @@ func compound(names ...string) []byte {
 	}
 	le.PutUint32(h[76:], 0) // the FAT is sector 0
 	fat := b[sector : 2*sector]
-	for i := 0; i < sector/4; i++ {
+	for i := range sector / 4 {
 		le.PutUint32(fat[4*i:], free)
 	}
 	le.PutUint32(fat[0:], fatSect)
@@ -54,7 +54,7 @@ func compound(names ...string) []byte {
 		le.PutUint32(fat[4*s:], next)
 	}
 	for n := range names {
-		for k := 0; k < streamSectors; k++ {
+		for k := range streamSectors {
 			s := first + n*streamSectors + k
 			next := uint32(s + 1)
 			if k == streamSectors-1 {

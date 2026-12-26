@@ -211,7 +211,7 @@ func TestWalkSkips(t *testing.T) {
 		t.Errorf("encrypted: %+v %v", skipped, err)
 	}
 	// Damaged archives.
-	for name, data := range map[string][]byte{"zip": []byte("PK\x03\x04junk"), "gzip": []byte{0x1f, 0x8b, 0, 0}, "tar": bytes.Repeat([]byte{'x'}, 1024)} {
+	for name, data := range map[string][]byte{"zip": []byte("PK\x03\x04junk"), "gzip": {0x1f, 0x8b, 0, 0}, "tar": bytes.Repeat([]byte{'x'}, 1024)} {
 		if _, _, err := walkAll(t, &Extractor{}, Kind{LibArchive, name}, "x", data, WalkOptions{}); !errors.Is(err, ErrArchive) {
 			t.Errorf("damaged %s: %v", name, err)
 		}

@@ -389,8 +389,8 @@ func TestWritableLooksAtAll(t *testing.T) {
 		case x.Kind() == reflect.Pointer, x.Kind() == reflect.Slice, x.Kind() == reflect.Array, x.Kind() == reflect.Map:
 			walk(path, x.Elem())
 		case x.Kind() == reflect.Struct:
-			for i := range x.NumField() {
-				walk(path+" "+x.Field(i).Name, x.Field(i).Type)
+			for field := range x.Fields() {
+				walk(path+" "+field.Name, field.Type)
 			}
 		}
 	}

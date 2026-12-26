@@ -771,7 +771,7 @@ func memberPath(name string) (string, bool) {
 		name = name[2:]
 	}
 	var out []string
-	for _, el := range strings.Split(name, "/") {
+	for el := range strings.SplitSeq(name, "/") {
 		switch el {
 		case "", ".":
 			continue
