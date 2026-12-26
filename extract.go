@@ -165,6 +165,9 @@ func (e *Extractor) ExtractKind(ctx context.Context, k Kind, mimeType string, r 
 func (e *Extractor) Child(ctx context.Context, name, mimeType string, r io.ReaderAt, size int64, opts *gofastcore.Options) (*gofastcore.Document, error) {
 	k := Detect(name, mimeType, r, size)
 	if k.Library == "" {
+		if mimeType == "" {
+			return nil, fmt.Errorf("gofast: no library reads %q: %w", name, gofastcore.ErrUnsupported)
+		}
 		return nil, fmt.Errorf("gofast: no library reads %q (%s): %w", name, mimeType, gofastcore.ErrUnsupported)
 	}
 	return e.ExtractKind(ctx, k, mimeType, r, size, opts)
