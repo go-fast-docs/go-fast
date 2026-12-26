@@ -1,2 +1,0 @@
-- **The warning for an embedded document or a member of an archive that no library reads has no empty brackets** where the file states no media type: `no library reads "object4"` where it was `no library reads "object4" ()`.
-  - New `TestUnreadType`; it failed before the change.
