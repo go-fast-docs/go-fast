@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.16.1 (2026-12-26)
+
+- **Pins go-fast-core v0.15.3, go-fast-msbin v0.18.1, go-fast-ooxml v0.19.3, go-fast-email v0.16.1 and go-fast-rtf v0.16.2.** Each library's changelog has the detail; what reaches this command, one line each:
+  - go-fast-core v0.15.3 (from v0.15.2), and the four libraries with it: an old Office file (a compound file) whose container of short streams ends inside its last 64-byte sector is read; an `.xls` file of this kind was refused as "of a generation the file does not state" (go-fast-core #194).
+  - go-fast-msbin v0.18.1 (from v0.18.0): a `.doc` or `.xls` file whose document stream cannot be read is refused as malformed, with what is wrong with the compound file, not as an unknown generation.
+- **The warning for an embedded document or a member of an archive that no library reads has no empty brackets** where the file states no media type: `no library reads "object4"` where it was `no library reads "object4" ()`.
+  - New `TestUnreadType`; it failed before the change.
+
 ## v0.16.0 (2026-12-25)
 
 - **Pins go-fast-core v0.15.2, go-fast-html v0.20.2, go-fast-xml v0.22.1, go-fast-ooxml v0.19.2, go-fast-msbin v0.18.0 and go-fast-pdf v0.17.2.** Each library's changelog has the detail; what reaches this command, one line each:
