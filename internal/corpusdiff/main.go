@@ -139,9 +139,7 @@ func run(c config) error {
 	)
 	start := time.Now()
 	for range c.jobs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for f := range work {
 				for _, fm := range forms {
 					a := gofast(baseBin, fm.args, f.path, env, c.timeout, nil)
@@ -175,7 +173,7 @@ func run(c config) error {
 				counted[[2]string{f.set, f.folder}]++
 				mu.Unlock()
 			}
-		}()
+		})
 	}
 	for _, f := range files {
 		work <- f
