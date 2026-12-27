@@ -6,7 +6,8 @@ go-fast is open source under the [Apache License 2.0](LICENSE). The licence is f
 
 ## You may, without asking
 
-- **Say what is true:** "built with go-fast", "uses go-fast-pdf", "works with go-fast", "a fork of go-fast".
+- **Show that your app, website or company uses go-fast**, with the name and the logo: "built with go-fast", "uses go-fast-pdf", "works with go-fast". Commercial products too. [`brand`](brand) has the official files, with a badge to copy.
+- **Say where a fork comes from:** "a fork of go-fast".
 - **Write about it:** articles, talks, courses, comparisons and reviews may use the name and show the logo to mean this project.
 - **Link to it** with the logo.
 - **Package it:** distribute go-fast under its name in a package manager, an operating system or a container image, built from an official release. Changes needed only to build or install it are fine.
@@ -16,18 +17,18 @@ go-fast is open source under the [Apache License 2.0](LICENSE). The licence is f
 ## Please ask first
 
 - To use the name or the logo in the name of a product, company, service, domain, account or package.
-- To put the logo on something you sell.
-- To use a changed version of the logo.
+- To sell goods with the logo on them, such as shirts or stickers.
 
 ## You may not
 
 - **Publish a fork or a changed version as go-fast**, or under a name or logo that can be mistaken for it. Give it its own, and say that it is a fork of go-fast.
-- **Suggest that go-fast or its author made, approved or supports** your product when that is not so.
+- **Use the name or the logo as an endorsement.** Using go-fast does not mean that go-fast or its author made, approves, recommends or sponsors your product or company, and nothing may suggest that it does.
+- **Change the logo:** its colours, its shape, its proportions, or as a part of another logo. Use the official files as they are, in any size.
 - **Remove the credits** in [NOTICE](NOTICE) from what you distribute. This is a condition of the licence, and not only of this page.
 
 ## The logo files
 
-The files of the logo (in this repository `site/static`, and in [go-fast-docs/.github](https://github.com/go-fast-docs/.github) `brand` and `profile`) are not under the Apache License. Copyright 2025-2026 Andrew O'Shei, all rights reserved, except for the uses above.
+The files of the logo (in this repository `brand` and `site/static`, and in [go-fast-docs/.github](https://github.com/go-fast-docs/.github) `brand` and `profile`) are not under the Apache License. Copyright 2025-2026 Andrew O'Shei, all rights reserved, except for the uses above.
 
 ## Questions
 
