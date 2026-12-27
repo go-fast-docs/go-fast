@@ -57,6 +57,15 @@ def test_markdown_formatting_and_pictures(tmp_path: Path) -> None:
     assert image["src"].endswith("/" + saved.name) and "data" not in image
 
 
+def test_exclude_notes(tmp_path: Path) -> None:
+    p = tmp_path / "a.html"
+    p.write_text('<p title="Tip.">Text.</p>')  # a title is a note of the kind attribute
+    assert "Tip." in gofast.extract(p, format="markdown")
+    assert "Tip." in gofast.extract(p, format="markdown", exclude_notes=["comment", "deletion"])
+    assert gofast.extract(p, format="markdown", exclude_notes=["attribute"]) == "Text.\n"
+    assert gofast.extract(p, format="markdown", exclude_notes=True) == "Text.\n"
+
+
 def test_extract_bytes() -> None:
     doc = gofast.extract_bytes(b"<p>From bytes.</p>")
     assert doc["source"]["name"] == "-"

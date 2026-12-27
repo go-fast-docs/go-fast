@@ -34,6 +34,8 @@ export interface Options {
   /** In HTML, an `<article>` to put into another page, not a page of its own. */
   fragment?: boolean;
   excludeDisplay?: boolean | string | string[];
+  /** Markdown, HTML and text without notes (comments, deleted text, speaker's notes), or without some kinds: ['comment', 'deletion']. */
+  excludeNotes?: boolean | string | string[];
   charset?: string;
   /** Files of private keys, for files encrypted for a certificate. */
   keys?: string | string[];

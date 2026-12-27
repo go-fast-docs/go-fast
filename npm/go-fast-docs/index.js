@@ -92,6 +92,7 @@ const OPTIONS = {
   locMarkers: ['loc-markers', 'bool'],
   fragment: ['fragment', 'bool'],
   excludeDisplay: ['exclude-display', 'boolOrList'],
+  excludeNotes: ['exclude-notes', 'boolOrList'],
   charset: ['charset', 'str'],
   keys: ['key', 'list'],
   xmlProfiles: ['xml-profile', 'list'],

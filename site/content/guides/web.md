@@ -95,11 +95,28 @@ The text of the document is escaped, and scripts of a web page are not copied. A
 
 Markdown has headings, lists, tables, links, bold and italic, and so these stay. Colours, fonts, columns and page breaks do not. In a table with merged cells, the text is in the first of the cells, and the others are empty.
 
-**Comments and deleted text are written too.** The comments of a Word document, and the text that tracked changes removed, are paragraphs in the Markdown. Before you publish a document, accept the changes and remove the comments in Word, or build the page from the JSON and leave out the blocks of the kind `note`. HTML marks them: they are `<aside class="note">` elements, which a style sheet can hide.
-
 | Option | What it changes |
 |---|---|
 | `-emphasis=false` | no bold and italic |
 | `-children=false` | no attachments and embedded files |
 | `-exclude-display` | no text that the file declares [hidden](../../model/hidden/) |
+| `-exclude-notes` | no comments, deleted text and other [notes](../../model/blocks/#note) |
 | `-furniture` | with the headers and footers of pages |
+
+## Leave out comments and deleted text
+
+A Word document can hold the comments of its reviewers, and the text that tracked changes removed. Both are written unless you leave them out, and the deleted text is struck through. For a page that others will read, leave them out:
+
+```sh {run=true}
+gofast -format markdown report.docx | grep -A 2 painted
+echo "--- without them:"
+gofast -format markdown -exclude-notes=comment,deletion report.docx | grep -A 2 painted
+```
+
+```markdown {output=true filename="Output"}
+The reading room will be painted in April.
+
+~~March~~
+--- without them:
+The reading room will be painted in April.
+```

@@ -1,0 +1,2 @@
+- **Text that a tracked change removed is struck out in Markdown** (`~~March~~`), where it stood as an ordinary paragraph; HTML had it in `<del>` already. The Markdown of documents with tracked changes changes.
+- **New option `-exclude-notes[=kinds]`** (`exclude_notes` in Python, `excludeNotes` in Node.js): Markdown, HTML and text without comments, deleted text, speaker's notes and other notes, or without the kinds named, as in `-exclude-notes=comment,deletion`. The JSON has everything.
