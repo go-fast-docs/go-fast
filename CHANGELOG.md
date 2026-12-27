@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.17.1 (2026-12-27)
+
+- **`SECURITY.md`** says what the library promises about files from strangers, what it leaves to the caller, and how to report a problem.
+- **The package documentation has an example that runs** (`ExampleExtractor_Extract`).
+- **The code is written as Go 1.26 has it.** `go fix` was run over it (`min` and `max`, ranges over numbers and the like). Nothing it gives changes.
+- **The workflow that fuzzes is named Weekly.** It was still named Nightly, and has run once a week since 2026-12-24.
+- **Pins go-fast-core v0.16.0 and new releases of the eight libraries:** go-fast-pdf v0.18.1, go-fast-ooxml v0.19.4, go-fast-msbin v0.19.1, go-fast-odf v0.16.1, go-fast-rtf v0.16.3, go-fast-html v0.20.3, go-fast-email v0.17.1 and go-fast-xml v0.22.2. Most of it is maintenance: code that several libraries had a copy of is in go-fast-core once. Each library's changelog has the detail; what reaches this command, one line each:
+  - go-fast-ooxml v0.19.4 (from v0.19.3): in an Office 2003 XML spreadsheet, a part of a cell written in a symbol font gives its characters, `•` where it was `·`, and a part in an ordinary font in a cell whose font is a symbol font is no longer translated.
+  - go-fast-msbin v0.19.1 (from v0.19.0): in an equation, an argument between bars is not put in parentheses again, `√|x|` where it was `√(|x|)`.
+  - go-fast-core v0.16.0 (from v0.15.3), and the libraries with it: a reference to white space outside the root element of an XML file (`&#32;`) is counted as text outside it.
+- **`-timeout` comes from go-fast-core**, as in every go-fast command. What it does is the same.
+- **The README is short, and what it said in detail is in `docs`**, in a file for each subject: installing, the formats, archives, the command, the package, the comparison with other tools. The detailed text is what it was, but for its references to other sections, which are links now. The README's links are whole addresses, since the README is also in the archives and packages of a release.
+
 ## v0.17.0 (2026-12-26)
 
 - **Pins go-fast-pdf v0.18.0, go-fast-msbin v0.19.0 and go-fast-email v0.17.0.** Each library's changelog has the detail; what reaches this command, one line each:

@@ -30,13 +30,12 @@ var helpDiffers = map[string]struct {
 	"o":                 {[]string{"pdf"}, "gofastpdf's own words for the same thing; these are those of the seven other commands"},
 	"password":          {[]string{"email", "pdf"}, "a message is not encrypted with a password, only files in it; gofastpdf has its own words for the same thing"},
 	"quiet":             {[]string{"email", "html", "msbin", "odf", "ooxml", "pdf", "rtf", "xml"}, "only this command skips archive members and names a directory with nothing to read"},
-	"timeout":           {[]string{"email", "html", "msbin", "odf", "ooxml", "pdf", "rtf", "xml"}, "the same sentence, and after it what a file is in an archive, which only this command opens"},
 }
 
 // TestSharedFlagHelp: the flags this command shares with the libraries'
 // commands, at the versions go.mod requires, are described in the same
 // words, but for those of helpDiffers. The flags for the renderers,
-// -spans, -images, -images-dir and -key are go-fast-core's own in every
+// -spans, -images, -images-dir, -key and -timeout are go-fast-core's own in every
 // command.
 func TestSharedFlagHelp(t *testing.T) {
 	own := flagHelp(t, ".")
@@ -72,10 +71,6 @@ func TestSharedFlagHelp(t *testing.T) {
 		if !slices.Equal(differ[name], d.libraries) {
 			t.Errorf("-%s differs from the help of %v, not %v: correct helpDiffers", name, differ[name], d.libraries)
 		}
-	}
-	// The sentence of -timeout is every command's; more follows it here.
-	if !strings.HasPrefix(own["timeout"], timeoutHelp) {
-		t.Errorf("-timeout: %q", own["timeout"])
 	}
 	for name, want := range map[string]string{
 		"max-decoded-bytes": "decompressed bytes read from a file and the files embedded in it",

@@ -117,7 +117,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		maxArchive  = flags.Int64("max-archive-bytes", 0, "bytes decompressed from one archive and the archives in it (0: the default, 64 GiB; -1: no limit)")
 		maxMemory   = flags.Int64("max-memory-bytes", 0, "bytes of decompressed archive members held at once by all the workers together (0: the default, 4 GiB; -1: no limit); one member larger than it is still read, alone")
 		xmlAttrs    = flags.Bool("xml-attributes", true, "in XML read generically (no profile fits), make each attribute a note; -xml-attributes=false leaves them out, for data-style XML")
-		timeout     = flags.Duration("timeout", defaultTimeout, timeoutHelp+". An archive's member is a file. The wait for standard input or a pipe does not count")
+		timeout     = gofastcore.AddTimeoutFlag(flags, "An archive's member is a file. The wait for standard input or a pipe does not count")
 		envelope    = flags.Bool("envelope", false, "for programs: write a JSON line for each document and each failure, in order, naming the path given: {\"path\":...,\"document\":{...}} (with -format markdown, html or text, \"markdown\", \"html\" or \"text\" and a string), {\"path\":...,\"error\":{\"kind\":...,\"message\":...}}, or {\"path\":...,\"skipped\":...} for what gave no document and is not a failure (an archive member no library reads, a tar hard link to a member read under its own name, a directory with no file of a known format); messages still go to standard error")
 		quiet       = flags.Bool("quiet", false, "say nothing about files that were read or skipped; failures are still reported, and a directory with no file of a known format is still named")
 		showVersion = flags.Bool("version", false, "print the version and exit")
@@ -527,7 +527,7 @@ func (c *config) produce(ctx context.Context, inputs []input, stdin io.Reader, t
 		// leaves out one that passes it there (memberclock).
 		wctx, clock := ctx, (*memberclock.Clock)(nil)
 		if c.timeout > 0 {
-			clock = &memberclock.Clock{Limit: c.timeout, Err: &timeoutError{c.timeout}}
+			clock = &memberclock.Clock{Limit: c.timeout, Err: &gofastcore.TimeoutError{Limit: c.timeout}}
 			wctx = memberclock.With(ctx, clock)
 		}
 		err = c.extractor.Walk(wctx, k, in.path, r, size, gofast.WalkOptions{MaxDepth: c.maxDepth, Hold: mem.hold},
@@ -668,7 +668,7 @@ func (c *config) extract(ctx context.Context, t task) (res result) {
 	if t.alone {
 		o.Workers = 0
 	}
-	fctx, timed := startFile(ctx, c.timeout, t.unpacked)
+	fctx, timed := gofastcore.StartFile(ctx, c.timeout, t.unpacked)
 	res.doc, res.err = extractKind(c.extractor, fctx, t.kind, "", t.r, t.size, &o)
 	if res.err = timed(res.err); res.err != nil {
 		res.doc = nil
