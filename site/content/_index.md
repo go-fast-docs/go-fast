@@ -26,7 +26,7 @@ gofast -format html -o page.html report.pdf              # a PDF to a web page
 
 You can use go-fast as a [command-line tool](start/command/) in the terminal, or as a library in your [Python](start/python/), [Node.js](start/nodejs/) and [Go](start/go/) projects.
 
-Moving from pypdf, python-docx, markitdown, pandoc or a similar tool? The [migration guide](moving/) shows the same work in both.
+Moving from pypdf, python-docx, markitdown, pandoc or a similar tool? Use our [migration guide](moving/) to get started.
 
 ## Supported file types {#file-types}
 

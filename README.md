@@ -2,7 +2,7 @@
 
 `gofast` reads documents of more than thirty kinds and gives them all in one form: headings, paragraphs, lists, tables, notes and pictures, each block traced to its source. It writes JSON, Markdown, HTML or text. It is one program with nothing to install beside it, and a Go package.
 
-**Status: v0.17.1 (2026-12-27), on go-fast-core v0.16.0 (schema 0.5).** It pins go-fast-pdf v0.18.1, go-fast-ooxml v0.19.4, go-fast-msbin v0.19.1, go-fast-odf v0.16.1, go-fast-rtf v0.16.3, go-fast-html v0.20.3, go-fast-email v0.17.1 and go-fast-xml v0.22.2. What changed in each release is in [CHANGELOG.md](https://github.com/go-fast-docs/go-fast/blob/main/CHANGELOG.md), and what is not yet released in [`changelog.d`](https://github.com/go-fast-docs/go-fast/blob/main/changelog.d).
+**Status: v0.18.0 (2026-12-27), on go-fast-core v0.18.0 (schema 0.5).** It pins go-fast-pdf v0.18.1, go-fast-ooxml v0.20.0, go-fast-msbin v0.20.0, go-fast-odf v0.17.0, go-fast-rtf v0.17.0, go-fast-html v0.20.3, go-fast-email v0.17.1 and go-fast-xml v0.22.2. What changed in each release is in [CHANGELOG.md](https://github.com/go-fast-docs/go-fast/blob/main/CHANGELOG.md), and what is not yet released in [`changelog.d`](https://github.com/go-fast-docs/go-fast/blob/main/changelog.d).
 
 ```sh
 gofast report.pdf                              # JSON

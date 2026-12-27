@@ -165,6 +165,7 @@ _OPTIONS: dict[str, tuple[str, str]] = {
     "loc_markers": ("loc-markers", "bool"),
     "fragment": ("fragment", "bool"),
     "exclude_display": ("exclude-display", "bool_or_list"),
+    "exclude_notes": ("exclude-notes", "bool_or_list"),
     "charset": ("charset", "str"),
     "keys": ("key", "list"),
     "xml_profiles": ("xml-profile", "list"),
@@ -321,7 +322,8 @@ def extract(path: StrPath, *, format: Format = "json", password: str | None = No
     and the like in Markdown and HTML; ``spans=False`` leaves out links too),
     ``fragment`` (in HTML, an ``<article>`` in place of a page),
     ``children``, ``furniture``, ``stored``, ``part_markers``,
-    ``loc_markers``, ``exclude_display``, ``charset``, ``keys``,
+    ``loc_markers``, ``exclude_display``, ``exclude_notes`` (true, or kinds
+    such as ``["comment", "deletion"]``), ``charset``, ``keys``,
     ``xml_profiles``, ``xml_attributes`` and the limits ``max_input_bytes``,
     ``max_decoded_bytes``, ``max_text_bytes``, ``max_depth``,
     ``max_member_bytes``, ``max_archive_bytes``, ``max_memory_bytes``

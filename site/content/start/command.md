@@ -113,6 +113,7 @@ A file that is only damaged in part gives what can be read, and a [warning](../.
 | `-j N` | reads N files at once |
 | `-images files` | saves the pictures, and links to them |
 | `-exclude-display` | leaves out what the file declares [hidden](../../model/hidden/) |
+| `-exclude-notes` | leaves out comments, deleted text and other notes |
 | `-loc-markers` | writes the [place](../../model/places/) of each block into Markdown and text |
 | `-password-env NAME` | takes the password of encrypted files from an environment variable |
 | `-timeout 60s` | the longest that one file may take; 30 seconds by default |

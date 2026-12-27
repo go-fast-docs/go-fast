@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.18.0 (2026-12-27)
+
+- **There is a documentation site**, <https://go-fast-docs.github.io/go-fast/>: getting started with the command, Python, Node.js and Go, and the document model with every field and examples. Its source is in `site`, and a test runs each example and compares what it gives with what the page shows.
+- **Text that a tracked change removed is struck out in Markdown** (`~~March~~`), where it stood as an ordinary paragraph; HTML had it in `<del>` already. The Markdown of documents with tracked changes changes.
+- **New option `-exclude-notes[=kinds]`** (`exclude_notes` in Python, `excludeNotes` in Node.js): Markdown, HTML and text without comments, deleted text, speaker's notes and other notes, or without the kinds named, as in `-exclude-notes=comment,deletion`. The JSON has everything.
+- **The line at the end of a run says "1 document"**, where it said "1 documents". The Python and Node packages read that line, and take both. A package older than this one, pointed at a newer command with `GOFAST_BINARY`, does not know the new form: a run with one document read and one not is then reported as ended too early. The packages carry their own command, so this needs the variable.
+- **The home page of the documentation site says in its first lines what go-fast is for**, lists every supported file type, leads to the migration guide, and says what makes it fit for production.
+  - New `TestFileTypes`: the list has every extension that the program knows, and no other.
+- **A paragraph in the style Caption is a `caption`** in Word, OpenDocument and RTF files, where it was a `paragraph`. In HTML it is `<p class="caption">`.
+- **On go-fast-core v0.18.0** (was v0.16.0), go-fast-ooxml v0.20.0 (v0.19.4), go-fast-msbin v0.20.0 (v0.19.1), go-fast-odf v0.17.0 (v0.16.1) and go-fast-rtf v0.17.0 (v0.16.3). Over the 13,727 files of the public test corpus, the JSON of two files is another than v0.17.1's and the Markdown of two, by these changes.
+- **The documentation site has a page for each kind of format**, with what is read, what is not, and what can come out wrong; and pages for those who come from pypdf, pdfplumber, python-docx, openpyxl, markitdown and pandoc.
+  - `TestFileTypes` holds the format pages to the extensions that the program knows, as it does the home page.
+  - The sample workbook has the two fills that every workbook has: openpyxl refused it.
+- **The documentation site has guides and a reference.** The guides are for whole jobs: filling a knowledge base, documents for the web, data from tables, pictures and scans, mail, encrypted files, files from strangers, and large batches and the cloud. The reference has every option, warning, error and limit, and the functions for Python, Node.js and Go.
+  - New `TestOptions`, `TestWarningCodes`, `TestDefaultLimits` and `TestErrorNames`: the reference has every option of the command, every warning code of the libraries, their default limits and the errors of the packages, and no option or code that does not exist.
+
 ## v0.17.1 (2026-12-27)
 
 - **`SECURITY.md`** says what the library promises about files from strangers, what it leaves to the caller, and how to report a problem.

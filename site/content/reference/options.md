@@ -22,6 +22,7 @@ gofast [options] file-or-directory...
 | `-children` | on | Embedded documents, such as attachments, in Markdown, HTML and text. `-children=false` leaves them out. `-children=separate` makes each a document of its own, in every format. |
 | `-furniture` | off | Adds the headers and footers of pages to Markdown, HTML and text. |
 | `-exclude-display` | off | Leaves out what the file declares [hidden](../../model/hidden/), in Markdown, HTML and text. `-exclude-display=hidden` or `=no_ink` leaves out one kind. |
+| `-exclude-notes` | off | Leaves out [notes](../../model/blocks/#note), in Markdown, HTML and text: comments, deleted text, speaker's notes. `-exclude-notes=comment,deletion` leaves out the kinds you name. |
 | `-stored` | off | Adds [stored content](../../model/hidden/), such as macros, to Markdown, HTML and text. `-stored=macro,field_code` adds the kinds you name. |
 | `-loc-markers` | off | A line with the [place](../../model/places/) of each block before it in Markdown and text; in HTML, attributes of its element. |
 | `-part-markers` | off | A line before each part that says which page, sheet or slide it is. |

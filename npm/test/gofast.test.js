@@ -40,6 +40,15 @@ test('extract gives Markdown and text', async () => {
   assert.match(await gofast.extract(p, { format: 'text' }), /Para\./);
 });
 
+test('excludeNotes leaves out notes', async () => {
+  const p = path.join(tmp(), 'a.html');
+  fs.writeFileSync(p, '<p title="Tip.">Text.</p>'); // a title is a note of the kind attribute
+  assert.match(await gofast.extract(p, { format: 'markdown' }), /Tip\./);
+  assert.match(await gofast.extract(p, { format: 'markdown', excludeNotes: ['comment', 'deletion'] }), /Tip\./);
+  assert.equal(await gofast.extract(p, { format: 'markdown', excludeNotes: ['attribute'] }), 'Text.\n');
+  assert.equal(await gofast.extract(p, { format: 'markdown', excludeNotes: true }), 'Text.\n');
+});
+
 test('formatting and pictures in Markdown', async () => {
   const dir = tmp();
   const p = path.join(dir, 'a.html');

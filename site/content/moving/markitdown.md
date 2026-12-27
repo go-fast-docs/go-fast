@@ -44,7 +44,7 @@ Bar chart: visitors in 2023, 2024 and 2025
 
 The reading room will be painted in April.
 
-March
+~~March~~
 ```
 
 On the command line, `markitdown report.docx > report.md` becomes:
