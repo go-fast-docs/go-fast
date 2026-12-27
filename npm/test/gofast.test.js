@@ -264,7 +264,7 @@ test('the command ended with status 1', { skip: process.platform === 'win32' && 
   const fake = path.join(tmp(), 'fake');
   const saved = process.env.GOFAST_BINARY;
   process.env.GOFAST_BINARY = fake;
-  const last = 'gofast: 1 documents, 1 not read, 2 skipped, in 0.1s';
+  const last = 'gofast: 1 document, 1 not read, 2 skipped, in 0.1s';
   try {
     for (const [said, whole] of [['b.txt: damaged', false], [`gofast: interrupted\n${last}`, false], [`b.txt: damaged\n${last}`, true],
       [`gofast: interrupted\nx: no such file\n${last}`, true]]) {

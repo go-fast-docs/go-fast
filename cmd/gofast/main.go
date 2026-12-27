@@ -412,7 +412,11 @@ func (c *config) process(ctx context.Context, inputs []input, stdin io.Reader, s
 		// The Python and Node packages read this line, and "gofast:
 		// interrupted" directly before it, to tell a run that came to its
 		// end from one that was ended (_complete and complete there).
-		fmt.Fprintf(stderr, "gofast: %d documents, %d not read%s, in %.1fs\n", w.documents, w.failures, skipped, time.Since(start).Seconds())
+		documents := "documents"
+		if w.documents == 1 {
+			documents = "document"
+		}
+		fmt.Fprintf(stderr, "gofast: %d %s, %d not read%s, in %.1fs\n", w.documents, documents, w.failures, skipped, time.Since(start).Seconds())
 	}
 	return w.status
 }

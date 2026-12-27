@@ -85,8 +85,12 @@ func TestLinks(t *testing.T) {
 	}
 }
 
-// slug is the anchor Hugo gives a heading.
+// slug is the anchor of a heading: the one it names, {#so}, or else the one
+// Hugo gives it.
 func slug(heading string) string {
+	if _, own, ok := strings.Cut(heading, " {#"); ok {
+		return strings.TrimSuffix(own, "}")
+	}
 	var b strings.Builder
 	for _, r := range strings.ToLower(heading) {
 		switch {

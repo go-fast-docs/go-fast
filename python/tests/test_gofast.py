@@ -238,7 +238,7 @@ def test_command_ended_with_status_1(tmp_path: Path, monkeypatch: pytest.MonkeyP
     file. What it says at its end tells them apart."""
     fake = tmp_path / "fake"
     monkeypatch.setenv("GOFAST_BINARY", str(fake))
-    last = "gofast: 1 documents, 1 not read, 2 skipped, in 0.1s"
+    last = "gofast: 1 document, 1 not read, 2 skipped, in 0.1s"
     for said, whole in (("b.txt: damaged", False), (f"gofast: interrupted\n{last}", False), (f"b.txt: damaged\n{last}", True),
                         (f"gofast: interrupted\nx: no such file\n{last}", True)):
         fake.write_text(f"""#!/bin/sh

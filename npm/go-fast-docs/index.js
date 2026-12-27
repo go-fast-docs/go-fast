@@ -296,7 +296,7 @@ async function extractBytes(data, opts = {}) {
  */
 function complete(stderr) {
   const [before, last] = ['', ...stderr.split('\n')].slice(-3);
-  return /^gofast: \d+ documents, \d+ not read/.test(last) && before !== 'gofast: interrupted';
+  return /^gofast: \d+ documents?, \d+ not read/.test(last) && before !== 'gofast: interrupted';
 }
 
 /**

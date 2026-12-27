@@ -170,7 +170,7 @@ func TestFailures(t *testing.T) {
 	os.WriteFile(bad, []byte("not a zip"), 0o644)
 	out, errs, status := runCmd(t, "", good, bad, filepath.Join(dir, "missing.pdf"))
 	if status != 1 || len(docs(t, out)) != 1 || !strings.Contains(errs, "bad.docx: ") || !strings.Contains(errs, "missing.pdf") ||
-		!strings.Contains(errs, "gofast: 1 documents, 1 not read") {
+		!strings.Contains(errs, "gofast: 1 document, 1 not read") {
 		t.Errorf("status %d\n%s", status, errs)
 	}
 	for _, args := range [][]string{{"-format", "xml", good}, {"-j", "0", good}, {"-o", "x", "-dir", "y", good}, {"-images", "all", good}, {}} {
