@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Build the go-fast-docs wheels from the gofast archives of a release.
 
     python python/build_wheels.py --dist dist --archive-version 0.7.2 --version 0.7.2 --out dist/wheels

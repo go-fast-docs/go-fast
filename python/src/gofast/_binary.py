@@ -1,3 +1,6 @@
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Where the gofast command this package runs is."""
 
 from __future__ import annotations

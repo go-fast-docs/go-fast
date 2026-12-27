@@ -1,3 +1,6 @@
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """go-fast with GOGC 100, 200 and 400: the files of a library's formats in both rounds, one command, measured as bench.py does.
 
     python -I gogc.py OUT RUNS [--trial]

@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Command samples writes the sample files of the documentation to a
 // folder, for the site to offer them:
 //

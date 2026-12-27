@@ -1,3 +1,6 @@
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Share of the number values an .ods file stores (office:value) that a tool's text gives, equal to 15 digits. No other tool is asked.
 
     python -I stored.py OUT/texts/ods SET/ods.list

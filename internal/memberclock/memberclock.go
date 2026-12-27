@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package memberclock is the time one member of an archive may take, for
 // the gofast command: gofast.Walk finds the clock in its context, stops
 // unpacking a member that passes its limit, and goes on with the next; the

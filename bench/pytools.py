@@ -1,3 +1,6 @@
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Read every file of a list with one Python tool: the worker of bench.py.
 
     python -I pytools.py TOOL LIST OUTDIR WORKERS [TEXTDIR]

@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 'use strict';
 // Tests of the package against a real gofast command: the one installed
 // with it, or the one GOFAST_BINARY names. Run with `node --test` from a

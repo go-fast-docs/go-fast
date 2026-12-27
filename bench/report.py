@@ -1,3 +1,6 @@
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Write the tables of a round as Markdown (RULES.md, "Published").
 
     python -I report.py ROUND_DIR > REPORT.md

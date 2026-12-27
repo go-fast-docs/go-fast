@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package gofast is the front door of the go-fast libraries: it reads a
 // file of any of their formats by sending it to the library that reads
 // it, and opens zip, tar and gzip archives.

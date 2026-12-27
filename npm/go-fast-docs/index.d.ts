@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 /** go-fast-core's document model, as JSON: see https://github.com/go-fast-docs/go-fast-core. */
 export type Document = Record<string, any>;
 

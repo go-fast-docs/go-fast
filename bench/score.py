@@ -1,3 +1,6 @@
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Score the texts of bench.py --texts (RULES.md, "Text found"); prints figures only.
 
     python -I score.py OUT/texts SCORES.json [BROWSER_TEXTS]

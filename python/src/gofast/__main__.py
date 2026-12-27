@@ -1,3 +1,6 @@
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """The gofast command, as installed with the package: ``gofast`` or
 ``python -m gofast`` runs it with the arguments given."""
 

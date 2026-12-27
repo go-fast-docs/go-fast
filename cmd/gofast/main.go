@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Command gofast extracts documents of every format the go-fast libraries
 // read (PDF, XPS and OpenXPS; Word, Excel, PowerPoint and Visio, 2007 and
 // later and 97-2003; OpenDocument; RTF; email, calendars and contact

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+#
 # Publish the npm packages of a version from npm-packages/, as `npm pack`
 # named them (@go-fast-docs/linux-x64 as go-fast-docs-linux-x64-<v>.tgz):
 # the platforms' packages first, and go-fast-docs once npm lists every one

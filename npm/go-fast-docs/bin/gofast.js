@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 'use strict';
 // The gofast command, as installed with the package: runs it with the
 // arguments given and passes its status on.
