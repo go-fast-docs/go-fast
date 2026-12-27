@@ -4,11 +4,18 @@ it stands in the version that this program is built with, and the licence
 of Go. It is written by: go test ./internal/notices -update
 
 ========================================================================
-github.com/go-fast-docs/go-fast-core v0.18.0
+github.com/go-fast-docs/go-fast-core v0.19.0
 ========================================================================
 
 go-fast-core
-Copyright (c) 2025 Andrew O'Shei. MIT License (see LICENSE).
+Copyright 2025-2026 Andrew O'Shei
+
+This product includes go-fast-core, created by Andrew O'Shei
+(https://github.com/go-fast-docs/go-fast-core).
+
+Licensed under the Apache License, Version 2.0 (see LICENSE). The licence
+does not cover the go-fast name and logo; what they may be used for is in
+https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md
 
 Data tables in charset/, taken from specifications and published mappings.
 The package was moved here from go-fast-html (internal/charset), same
@@ -200,11 +207,18 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 ========================================================================
-github.com/go-fast-docs/go-fast-email v0.17.1
+github.com/go-fast-docs/go-fast-email v0.18.0
 ========================================================================
 
 go-fast-email
-Copyright (c) 2025 Andrew O'Shei. Licensed under the MIT License (see LICENSE).
+Copyright 2025-2026 Andrew O'Shei
+
+This product includes go-fast-email, created by Andrew O'Shei
+(https://github.com/go-fast-docs/go-fast-email).
+
+Licensed under the Apache License, Version 2.0 (see LICENSE). The licence
+does not cover the go-fast name and logo; what they may be used for is in
+https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md
 
 Character sets are decoded by go-fast-core's charset package, messages
 and MIME read by its rfc822 package and compound files (.msg) by its cfb
@@ -219,11 +233,18 @@ testdata/encoding
   for these tests.
 
 ========================================================================
-github.com/go-fast-docs/go-fast-html v0.20.3
+github.com/go-fast-docs/go-fast-html v0.21.0
 ========================================================================
 
 go-fast-html
-Copyright (c) 2025 Andrew O'Shei. MIT License (see LICENSE).
+Copyright 2025-2026 Andrew O'Shei
+
+This product includes go-fast-html, created by Andrew O'Shei
+(https://github.com/go-fast-docs/go-fast-html).
+
+Licensed under the Apache License, Version 2.0 (see LICENSE). The licence
+does not cover the go-fast name and logo; what they may be used for is in
+https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md
 
 Data tables taken from specifications:
 
@@ -287,11 +308,18 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 ========================================================================
-github.com/go-fast-docs/go-fast-msbin v0.20.0
+github.com/go-fast-docs/go-fast-msbin v0.21.0
 ========================================================================
 
 go-fast-msbin
-Copyright (c) 2025 Andrew O'Shei. Licensed under the MIT License (see LICENSE).
+Copyright 2025-2026 Andrew O'Shei
+
+This product includes go-fast-msbin, created by Andrew O'Shei
+(https://github.com/go-fast-docs/go-fast-msbin).
+
+Licensed under the Apache License, Version 2.0 (see LICENSE). The licence
+does not cover the go-fast name and logo; what they may be used for is in
+https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md
 
 Code copied from other go-fast libraries
 =========================================
@@ -301,7 +329,7 @@ there: compound files (cfb), code pages (charset), the text conventions
 of the shared model (clean), symbol fonts (symbol), list labels (label),
 the display of text (hidden), VBA projects (vba) and number formats
 (numfmt). Core's NOTICE has their sources. What is below is still a copy
-here. All of it is by the same author and under the same MIT License.
+here. All of it is by the same author and under the same licence.
 
   internal/warn,              from go-fast-ooxml (v0.1.1), adapted: the bounds
   internal/stored,            are this library's, the warning codes core's; internal/stored
@@ -354,11 +382,18 @@ and hash, with the licence it is under at its source; testdata/fetch.py
 downloads them.
 
 ========================================================================
-github.com/go-fast-docs/go-fast-odf v0.17.0
+github.com/go-fast-docs/go-fast-odf v0.18.0
 ========================================================================
 
 go-fast-odf
-Copyright (c) 2025 Andrew O'Shei. Licensed under the MIT License (see LICENSE).
+Copyright 2025-2026 Andrew O'Shei
+
+This product includes go-fast-odf, created by Andrew O'Shei
+(https://github.com/go-fast-docs/go-fast-odf).
+
+Licensed under the Apache License, Version 2.0 (see LICENSE). The licence
+does not cover the go-fast name and logo; what they may be used for is in
+https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md
 
 XML is read with go-fast-core's xmlscan, strings cleaned with its clean
 package and the display of text placed by its blocktext package; this
@@ -376,11 +411,18 @@ Blowfish. List numbering formats (1, a, A, i, I) are computed, not
 tabulated.
 
 ========================================================================
-github.com/go-fast-docs/go-fast-ooxml v0.20.0
+github.com/go-fast-docs/go-fast-ooxml v0.21.0
 ========================================================================
 
 go-fast-ooxml
-Copyright (c) 2025 Andrew O'Shei. Licensed under the MIT License (see LICENSE).
+Copyright 2025-2026 Andrew O'Shei
+
+This product includes go-fast-ooxml, created by Andrew O'Shei
+(https://github.com/go-fast-docs/go-fast-ooxml).
+
+Licensed under the Apache License, Version 2.0 (see LICENSE). The licence
+does not cover the go-fast name and logo; what they may be used for is in
+https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md
 
 The tables of symbol fonts (Symbol, Wingdings, Wingdings 2, Wingdings 3
 and Webdings) and of code pages that this library uses are go-fast-core's
@@ -388,11 +430,18 @@ and Webdings) and of code pages that this library uses are go-fast-core's
 sources and notices are in go-fast-core's NOTICE.
 
 ========================================================================
-github.com/go-fast-docs/go-fast-pdf v0.18.1
+github.com/go-fast-docs/go-fast-pdf v0.19.0
 ========================================================================
 
 go-fast-pdf
-Copyright (c) 2025 Andrew O'Shei. Licensed under the MIT License (see LICENSE).
+Copyright 2025-2026 Andrew O'Shei
+
+This product includes go-fast-pdf, created by Andrew O'Shei
+(https://github.com/go-fast-docs/go-fast-pdf).
+
+Licensed under the Apache License, Version 2.0 (see LICENSE). The licence
+does not cover the go-fast name and logo; what they may be used for is in
+https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md
 
 This module has no dependencies outside the Go standard library and the
 go-fast modules. It does contain tables generated from data published by
@@ -621,11 +670,18 @@ The fonts are licensed under the SIL Open Font License, Version 1.1,
 https://openfontlicense.org.
 
 ========================================================================
-github.com/go-fast-docs/go-fast-rtf v0.17.0
+github.com/go-fast-docs/go-fast-rtf v0.18.0
 ========================================================================
 
 go-fast-rtf
-Copyright (c) 2025 Andrew O'Shei. MIT License (see LICENSE).
+Copyright 2025-2026 Andrew O'Shei
+
+This product includes go-fast-rtf, created by Andrew O'Shei
+(https://github.com/go-fast-docs/go-fast-rtf).
+
+Licensed under the Apache License, Version 2.0 (see LICENSE). The licence
+does not cover the go-fast name and logo; what they may be used for is in
+https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md
 
 Code pages are decoded by go-fast-core's charset package, which was this
 library's internal/codepage, merged with the decoders of the other go-fast
@@ -636,15 +692,22 @@ go-fast-core's NOTICE.
 No third-party code or data is included in this repository.
 
 ========================================================================
-github.com/go-fast-docs/go-fast-xml v0.22.2
+github.com/go-fast-docs/go-fast-xml v0.23.0
 ========================================================================
 
 go-fast-xml
-Copyright (c) 2025 Andrew O'Shei. Licensed under the MIT License (see LICENSE).
+Copyright 2025-2026 Andrew O'Shei
+
+This product includes go-fast-xml, created by Andrew O'Shei
+(https://github.com/go-fast-docs/go-fast-xml).
+
+Licensed under the Apache License, Version 2.0 (see LICENSE). The licence
+does not cover the go-fast name and logo; what they may be used for is in
+https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md
 
 The XML scanner, the character decoders and the table of HTML character
 names this library reads with are packages of go-fast-core (xmlscan,
-charset, entity), by the same author under the same MIT License. Up to
+charset, entity), by the same author under the same licence. Up to
 v0.4.1 this library held copies of them (internal/xmlscan,
 internal/charset, internal/entity); the provenance of their code and of
 their data tables is in go-fast-core's NOTICE.
