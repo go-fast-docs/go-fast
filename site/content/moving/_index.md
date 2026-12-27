@@ -1,5 +1,5 @@
 ---
-title: Moving from other tools
+title: Migration guide
 weight: 6
 cascade:
   type: docs
