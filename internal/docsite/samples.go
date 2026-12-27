@@ -202,7 +202,7 @@ func visitorsXlsx() []byte {
 		member{"xl/worksheets/sheet1.xml", xmlHead + `<worksheet ` + ns + `><sheetData>` + rows.String() + `</sheetData><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>`},
 		member{"xl/worksheets/_rels/sheet1.xml.rels", relsHead + rel(1, "table", "../tables/table1.xml") + `</Relationships>`},
 		member{"xl/tables/table1.xml", xmlHead + `<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="Visitors" displayName="Visitors" ref="A1:C4"><tableColumns count="3"><tableColumn id="1" name="Month"/><tableColumn id="2" name="Visitors"/><tableColumn id="3" name="Share of the year"/></tableColumns></table>`},
-		member{"xl/styles.xml", xmlHead + `<styleSheet ` + ns + `><numFmts count="1"><numFmt numFmtId="164" formatCode="mmmm\ yyyy"/></numFmts><fonts count="1"><font/></fonts><fills count="1"><fill/></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="3" applyNumberFormat="1"/><xf numFmtId="10" applyNumberFormat="1"/></cellXfs></styleSheet>`},
+		member{"xl/styles.xml", xmlHead + `<styleSheet ` + ns + `><numFmts count="1"><numFmt numFmtId="164" formatCode="mmmm\ yyyy"/></numFmts><fonts count="1"><font/></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="4"><xf/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="3" applyNumberFormat="1"/><xf numFmtId="10" applyNumberFormat="1"/></cellXfs></styleSheet>`},
 	)
 }
 

@@ -95,6 +95,8 @@ The text of the document is escaped, and scripts of a web page are not copied. A
 
 Markdown has headings, lists, tables, links, bold and italic, and so these stay. Colours, fonts, columns and page breaks do not. In a table with merged cells, the text is in the first of the cells, and the others are empty.
 
+**Comments and deleted text are written too.** The comments of a Word document, and the text that tracked changes removed, are paragraphs in the Markdown. Before you publish a document, accept the changes and remove the comments in Word, or build the page from the JSON and leave out the blocks of the kind `note`. HTML marks them: they are `<aside class="note">` elements, which a style sheet can hide.
+
 | Option | What it changes |
 |---|---|
 | `-emphasis=false` | no bold and italic |

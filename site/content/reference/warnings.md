@@ -90,5 +90,6 @@ A [warning](../../model/warnings/) says what happened while a file was read. Com
 | `html.charset_unsupported`, `xml.charset_unsupported` | The file names a character set that go-fast does not know. It was read as another. |
 | `xml.entities_assumed` | Names such as `&eacute;` that the file does not declare were read as those of HTML. |
 | `xml.entity_undeclared` | Names that the file does not declare were left as written. |
-| `xml.skipped_elements` | The profile leaves out elements, such as formatting data. |
-| `xml.unmapped_elements`, `xml.unmapped_attributes` | The profile does not know some elements or attributes. |
+| `xml.skipped_elements` | Elements that a profile of yours skips were left out. |
+| `xml.unmapped_elements` | The profile does not know some elements. Their text was read as paragraphs. |
+| `xml.unmapped_attributes` | The profile does not know some attributes. Their values were left out. |

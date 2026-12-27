@@ -97,7 +97,7 @@ After the cut, the nearest `<!-- loc ... -->` line above a piece is its citation
 |---|---|---|
 | Text that the file declares [hidden](../../model/hidden/) | marked with `display` | written; `-exclude-display` leaves it out |
 | Headers and footers of pages | blocks of the kinds `header` and `footer` | left out; `-furniture` writes them |
-| Comments and notes | blocks of the kind `note` | written |
+| Comments, deleted text and speaker's notes | blocks of the kind `note` | written |
 | [Attachments](../mail/) and embedded files | `children` | written after the document; `-children=separate` makes each a document of its own |
 | Macros, comments in markup and other [stored content](../../model/hidden/) | marked with `attrs.stored` | left out; `-stored` writes it |
 

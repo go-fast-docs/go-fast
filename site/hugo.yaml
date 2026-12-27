@@ -32,8 +32,9 @@ menu:
     - {name: Document model, pageRef: /model, weight: 2}
     - {name: Guides, pageRef: /guides, weight: 3}
     - {name: Reference, pageRef: /reference, weight: 4}
-    - {name: Search, weight: 5, params: {type: search}}
-    - {name: GitHub, weight: 6, url: "https://github.com/go-fast-docs/go-fast", params: {icon: github}}
+    - {name: Formats, pageRef: /formats, weight: 5}
+    - {name: Search, weight: 7, params: {type: search}}
+    - {name: GitHub, weight: 8, url: "https://github.com/go-fast-docs/go-fast", params: {icon: github}}
 
 params:
   description: Read documents of more than thirty kinds into one form, each block traced to its source.
