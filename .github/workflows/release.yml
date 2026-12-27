@@ -5,9 +5,9 @@ name: Release
 # release, with .deb and .rpm packages for Linux, SHA-256 checksums and a
 # build-provenance attestation (`gh attestation verify <file> -R
 # go-fast-docs/go-fast`); writes the Homebrew cask to AOShei/homebrew-tap
-# and the Scoop manifest to AOShei/scoop-bucket; and publishes the Python package,
-# go-fast-docs, to PyPI, and the npm package, go-fast-docs, to npm. The
-# release notes are the version's section of CHANGELOG.md.
+# and the Scoop manifest to AOShei/scoop-bucket; publishes the Python package,
+# go-fast-docs, to PyPI, and the npm package, go-fast-docs, to npm; and puts
+# the winget manifests on a branch of AOShei/winget-pkgs. The release notes are the version's section of CHANGELOG.md.
 #
 # Nothing is published before the checks that can stop a release have
 # passed: the tag is a release's (no pre-release such as v1.2.3-rc1) and
@@ -141,8 +141,34 @@ jobs:
           path: npm-packages/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: winget
+          path: dist/winget/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
           name: notes
           path: ${{ runner.temp }}/notes.md
+
+  # The manifests for winget, on a branch of the fork of Microsoft's list
+  # of packages (.github/scripts/winget.sh). The pull request to Microsoft
+  # is opened by hand, with the link in this job's summary: the token may
+  # write to the fork's contents and nothing else. Without the token the
+  # job says so and passes, and if it fails, nothing else depends on it.
+  winget:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: winget
+          path: winget
+      - name: Manifests to the fork
+        run: .github/scripts/winget.sh winget "${{ needs.release.outputs.version }}"
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_FORK_TOKEN }}
 
   # The release notes are the version's section of CHANGELOG.md.
   notes:

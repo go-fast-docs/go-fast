@@ -88,6 +88,12 @@ jobs:
       # The Scoop manifest names both Windows archives.
       - name: Scoop manifest
         run: python3 -c "import json; m = json.load(open('dist/scoop/bucket/gofast.json')); assert sorted(m['architecture']) == ['64bit', 'arm64'], m"
+      # The winget manifests, and the script that sends them, with a gh that
+      # sends nothing.
+      - name: winget manifests
+        run: |
+          v=$(ls dist/*_checksums.txt | sed 's#dist/gofast_##; s#_checksums.txt##')
+          .github/scripts/test-winget.sh dist/winget "$v"
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
