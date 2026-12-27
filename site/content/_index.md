@@ -30,11 +30,11 @@ Use it as a [command](start/command/), or from [Python](start/python/), [Node.js
 ## What you can use it for {#uses}
 
 {{< hextra/feature-grid cols="2" >}}
-{{< hextra/feature-card title="Knowledge bases and AI search" link="model/places/" subtitle="Feed a search index or a language model with headings, paragraphs and tables instead of raw text. Each block has its page, cell range or position in the file, so that an answer can cite its source." >}}
-{{< hextra/feature-card title="Documents for the web" link="start/command/" subtitle="Convert Word files, PDFs, slides and spreadsheets to Markdown for a wiki or a static site, or to HTML. Headings, lists, tables, links, bold and italic are kept, and pictures are saved beside the page." >}}
+{{< hextra/feature-card title="Knowledge bases and AI search" link="guides/knowledge-base/" subtitle="Feed a search index or a language model with headings, paragraphs and tables instead of raw text. Each block has its page, cell range or position in the file, so that an answer can cite its source." >}}
+{{< hextra/feature-card title="Documents for the web" link="guides/web/" subtitle="Convert Word files, PDFs, slides and spreadsheets to Markdown for a wiki or a static site, or to HTML. Headings, lists, tables, links, bold and italic are kept, and pictures are saved beside the page." >}}
 {{< hextra/feature-card title="Archives of old files" link="#file-types" subtitle="Read Word 6 and 95, Excel 5 and 95, and Office 97 to 2003 without Office or LibreOffice installed. They come out in the same form as today's files, so one program handles both." >}}
-{{< hextra/feature-card title="Mailboxes with attachments" link="model/document/" subtitle="Read Outlook messages, .eml files and whole mailboxes. The PDFs, workbooks and archives attached to a message are read in the same pass and stay with it." >}}
-{{< hextra/feature-card title="Data in tables" link="model/tables/" subtitle="Take tables out of workbooks, reports and slides as rows and cells, with merged cells and header rows marked. Numbers have every digit the file stores, unless you ask for them rounded." >}}
+{{< hextra/feature-card title="Mailboxes with attachments" link="guides/mail/" subtitle="Read Outlook messages, .eml files and whole mailboxes. The PDFs, workbooks and archives attached to a message are read in the same pass and stay with it." >}}
+{{< hextra/feature-card title="Data in tables" link="guides/tables/" subtitle="Take tables out of workbooks, reports and slides as rows and cells, with merged cells and header rows marked. Numbers have every digit the file stores, unless you ask for them rounded." >}}
 {{< hextra/feature-card title="Invoices, laws and publications in XML" link="#file-types" subtitle="Read UBL and Factur-X invoices, Akoma Ntoso laws, JATS articles, DITA manuals and more as documents. 26 schemas have a profile, and any other XML is read too." >}}
 {{< /hextra/feature-grid >}}
 
@@ -83,9 +83,9 @@ A file with another name, or none, is recognised by its content. Encrypted PDF, 
 
 {{< hextra/feature-grid cols="2" >}}
 {{< hextra/feature-card title="No copyleft" subtitle="The command, the packages and all nine libraries are under the MIT licence. They need nothing but the Go standard library and each other, so you can build go-fast into a commercial product." >}}
-{{< hextra/feature-card title="Built for the cloud" subtitle="One program of about 20 MB, with no service to run and nothing to install beside it. It fits a small container or a serverless function, on Linux, macOS and Windows, x86-64 and arm64." >}}
+{{< hextra/feature-card title="Built for the cloud" link="guides/batches/" subtitle="One program of about 20 MB, with no service to run and nothing to install beside it. It fits a small container or a serverless function, on Linux, macOS and Windows, x86-64 and arm64." >}}
 {{< hextra/feature-card title="Fast on large batches" link="https://github.com/go-fast-docs/go-fast/blob/main/docs/comparison.md" subtitle="Files are read in parallel on every processor. In our comparison with 26 other tools, 1,000 PDFs took 0.55 seconds on a 12-core desktop, and go-fast was the fastest or level on 13 of 15 formats." >}}
-{{< hextra/feature-card title="One bad file never stops the rest" link="model/warnings/" subtitle="A damaged file gives what can be read, with warnings that say what is missing. One that cannot be read is reported by name, and the next is read." >}}
-{{< hextra/feature-card title="Safe with files from strangers" link="https://github.com/go-fast-docs/go-fast/blob/main/SECURITY.md" subtitle="Macros and scripts are never run. Each file has a time limit, and limits on its size and on what it may decompress to." >}}
+{{< hextra/feature-card title="One bad file never stops the rest" link="reference/warnings/" subtitle="A damaged file gives what can be read, with warnings that say what is missing. One that cannot be read is reported by name, and the next is read." >}}
+{{< hextra/feature-card title="Safe with files from strangers" link="guides/untrusted/" subtitle="Macros and scripts are never run. Each file has a time limit, and limits on its size and on what it may decompress to." >}}
 {{< hextra/feature-card title="Your data stays with you" subtitle="go-fast makes no network connection. There is no account, no key and no usage report: documents are read where they are." >}}
 {{< /hextra/feature-grid >}}

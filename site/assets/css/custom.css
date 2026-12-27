@@ -87,3 +87,6 @@
 .content pre code.language-html { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .content th { text-align: start; }
+
+/* The titles of cards side by side stand at one height. */
+.hextra-card > div:only-child { margin-top: 0; }

@@ -74,6 +74,15 @@ func checkPage(t *testing.T, path, root string, env []string) int {
 	if err := WriteSamples(dir); err != nil {
 		t.Fatal(err)
 	}
+	// A workbook encrypted with the password "s3cret", which is not made
+	// here: the test file of the command.
+	secret, err := os.ReadFile(filepath.Join(root, "cmd", "gofast", "testdata", "encrypted.xlsx"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "encrypted.xlsx"), secret, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	// The npm package is found as it is where npm installed it.
 	modules := filepath.Join(dir, "node_modules")
 	if err := os.Mkdir(modules, 0o755); err != nil {

@@ -117,4 +117,4 @@ A file that is only damaged in part gives what can be read, and a [warning](../.
 | `-password-env NAME` | takes the password of encrypted files from an environment variable |
 | `-timeout 60s` | the longest that one file may take; 30 seconds by default |
 
-`gofast -h` lists every option. [The command](https://github.com/go-fast-docs/go-fast/blob/main/docs/command.md) in the repository explains each in detail.
+[Options](../../reference/options/) lists them all.
