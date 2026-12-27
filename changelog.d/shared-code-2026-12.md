@@ -1,1 +1,0 @@
-- **`-timeout` comes from go-fast-core**, as in every go-fast command. What it does is the same.
