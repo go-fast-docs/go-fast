@@ -33,10 +33,10 @@ Any of the following is a bug to report, whatever the file:
 
 ## What the caller decides
 
-- **Limits.** The README lists them. The limit on text grows with the size of
+- **Limits.** [The command](docs/command.md) and [Archives](docs/archives.md) list them. The limit on text grows with the size of
   the file, so a service that reads files from strangers sets
   `-max-text-bytes` (`Limits.MaxTextBytes`) itself: a document may take 16
-  times that limit in memory (go-fast-core's README, "How much text a file
+  times that limit in memory (go-fast-core's documentation, "How much text a file
   may become").
 - **Time.** The command has `-timeout`; the package sets no limit of its own,
   so a program gives `Extract` a context with a deadline.
