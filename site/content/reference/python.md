@@ -58,7 +58,7 @@ Reads files, folders and archives with one run of the program. It is a generator
 gofast.version()
 ```
 
-The version of the program, such as `"v0.18.0"`.
+The version of the program, such as `"v0.19.0"`.
 
 ## Exceptions
 

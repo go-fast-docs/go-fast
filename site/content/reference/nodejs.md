@@ -53,7 +53,7 @@ A result is one of these:
 
 ## version and binaryPath
 
-`version()` gives the version of the program, such as `'v0.18.0'`. `binaryPath()` gives the path of the program.
+`version()` gives the version of the program, such as `'v0.19.0'`. `binaryPath()` gives the path of the program.
 
 ## Errors
 

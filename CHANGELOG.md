@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.19.0 (2026-12-27)
+
+- **The licence is the Apache License 2.0**, where it was MIT. Commercial use, changes and forks are free as before, and nothing you build with it has to be opened. New are a grant of patent rights, credits in `NOTICE` that stay with every copy, a note in files that somebody changed, and the plain statement that the licence gives no right to the go-fast name and logo ([TRADEMARKS.md](https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md)). Releases up to v0.18.0 stay under MIT.
+- **The archives, packages and wheels have `THIRD-PARTY-NOTICES`**, the notices of the data and code of others that the program holds (Adobe, Unicode, WHATWG, fontTools, Go and others). They were in the repositories of the libraries only, where most of these terms ask for them beside the program too.
+  - New `TestThirdPartyNotices`: the file is that of the versions in `go.mod`.
+- **The official logo files are in [`brand`](https://github.com/go-fast-docs/go-fast/tree/main/brand)**, with a "built with go-fast" badge, for everyone who wants to show that they use go-fast.
+- **New releases of all nine libraries, under the same licence:** go-fast-core v0.19.0 (was v0.18.0), go-fast-pdf v0.19.0 (v0.18.1), go-fast-ooxml v0.21.0 (v0.20.0), go-fast-msbin v0.21.0 (v0.20.0), go-fast-odf v0.18.0 (v0.17.0), go-fast-rtf v0.18.0 (v0.17.0), go-fast-html v0.21.0 (v0.20.3), go-fast-email v0.18.0 (v0.17.1) and go-fast-xml v0.23.0 (v0.22.2). What gofast gives for the 13,727 files of the public test corpus is the same, byte for byte, as with v0.18.0.
+
 ## v0.18.0 (2026-12-27)
 
 - **There is a documentation site**, <https://go-fast-docs.github.io/go-fast/>: getting started with the command, Python, Node.js and Go, and the document model with every field and examples. Its source is in `site`, and a test runs each example and compares what it gives with what the page shows.
