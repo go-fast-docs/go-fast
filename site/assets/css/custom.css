@@ -1,0 +1,16 @@
+/* The home page: room between the title, the text, the button and the cards. */
+main h1 + p, main h1 ~ p { margin-top: 1.25rem; }
+main h1 ~ a { margin-top: 1.5rem; }
+main h1 ~ .hextra-code-block, .hextra-feature-grid { margin-top: 2.5rem; }
+
+/* An option such as -format stays on one line. */
+.content :not(pre) > code { white-space: nowrap; }
+
+/* What a program prints is read, not copied: long lines are wrapped. */
+.content pre code.language-json,
+.content pre code.language-markdown,
+.content pre code.language-text,
+.content pre code.language-html { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.content th { text-align: start; }
+main h1 ~ .hextra-code-block { max-width: 100%; }
