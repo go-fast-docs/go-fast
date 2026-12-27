@@ -45,7 +45,7 @@ func TestGzipCutShort(t *testing.T) {
 		!strings.Contains(es[1].Error.Message, "decompressed before the damage were read, as notes.txt") {
 		t.Errorf("the archive: %+v", es[1].Error)
 	}
-	if !strings.Contains(errs, "gofast: 1 documents, 1 not read") {
+	if !strings.Contains(errs, "gofast: 1 document, 1 not read") {
 		t.Errorf("summary: %s", errs)
 	}
 }

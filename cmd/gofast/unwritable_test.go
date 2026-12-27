@@ -194,7 +194,7 @@ func TestFullDisk(t *testing.T) {
 			if _, err := os.Stat(all); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("-o, %s: a file with no document is left (%v)", format, err)
 			}
-			if errs := run(append([]string{"-format", format, "-dir", o}, in...)...); !strings.Contains(errs, "1 documents, 2 not read") {
+			if errs := run(append([]string{"-format", format, "-dir", o}, in...)...); !strings.Contains(errs, "1 document, 2 not read") {
 				t.Errorf("-dir, %s: %s", format, errs)
 			}
 			list := names(t, o)

@@ -260,7 +260,7 @@ def _complete(stderr: str) -> bool:
     that is also how Windows ends a process (taskkill), and how the
     command ends when it is interrupted."""
     *_, before, last = ["", "", *stderr.split("\n")[:-1]]
-    return re.match(r"gofast: \d+ documents, \d+ not read", last) is not None and before != "gofast: interrupted"
+    return re.match(r"gofast: \d+ documents?, \d+ not read", last) is not None and before != "gofast: interrupted"
 
 
 def _one(args: list[str], env: dict[str, str] | None, fmt: str, data: bytes | None, timeout: float | None, what: str) -> Any:

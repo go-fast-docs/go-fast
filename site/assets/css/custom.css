@@ -45,18 +45,37 @@
 }
 /* The shades that the theme writes as #fff and #111 at the foot of the sidebars. */
 .hextra-sidebar-container [class*="shadow-"], .hextra-toc [class*="shadow-"] { box-shadow: none; }
-/* A button is Ink on Bone, and Bone on Ink in the dark. */
-main h1 ~ a { background: var(--ink); color: var(--bone); }
-main h1 ~ a:hover { background: #33302b; }
-.dark main h1 ~ a { background: var(--bone); color: var(--ink); }
-.dark main h1 ~ a:hover { background: #dcd7cb; }
+/* A button is Ink on Bone, and Bone on Ink in the dark. The second of two
+   has a line around it only. */
+.home .buttons { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.75rem; }
+.home .buttons a { background: var(--ink); color: var(--bone); border: 1px solid var(--ink); }
+.home .buttons a:hover { background: #33302b; }
+.home .buttons a + a { background: transparent; color: var(--ink); }
+.home .buttons a + a:hover { background: #e9e5dc; }
+.dark .home .buttons a { background: var(--bone); color: var(--ink); border-color: var(--bone); }
+.dark .home .buttons a:hover { background: #dcd7cb; }
+.dark .home .buttons a + a { background: transparent; color: var(--bone); }
+.dark .home .buttons a + a:hover { background: #2b2925; }
 
-/* The home page: room between the banner, the title, the text, the button and the cards. */
-main img.banner { width: min(26rem, 100%); height: auto; margin: 0 0 1rem -1rem; }
-main h1 ~ p { margin-top: 1.25rem; }
-main h1 ~ a { margin-top: 1.5rem; }
-main h1 ~ .hextra-code-block, .hextra-feature-grid { margin-top: 2.5rem; }
-main h1 ~ .hextra-code-block { max-width: 100%; }
+/* The home page. */
+.home img.banner { width: min(26rem, 100%); height: auto; margin: 0 0 1rem -1rem; }
+.home > h1 ~ p { max-width: 52rem; }
+.home > h1 + p { margin-top: 1.25rem; }
+.home > .hextra-code-block { margin-top: 2.25rem; max-width: 100%; }
+.home > h2 { width: 100%; margin-top: 4rem; }
+.home .hextra-feature-grid { margin-top: 1.5rem; }
+.home .hextra-feature-card h3 { font-size: 1.25rem; font-weight: 600; }
+.home .hextra-feature-card p { font-size: 0.9375rem; line-height: 1.6; color: var(--hx-color-gray-600); }
+.dark .home .hextra-feature-card p { color: var(--hx-color-gray-400); }
+
+/* The table of file types: its first two columns as wide as their words. */
+.home table { display: table; width: 100%; margin-top: 1.5rem; }
+.home td:nth-child(3) code { margin-inline-end: 0.15rem; }
+@media (max-width: 40rem) {
+  .home table { font-size: 0.8125rem; }
+  .home :is(th, td) { padding: 0.35rem; }
+  .home td:nth-child(3) code { padding-inline: 0.1rem; margin-inline-end: 0; }
+}
 
 /* An option such as -format stays on one line. */
 .content :not(pre) > code { white-space: nowrap; }
