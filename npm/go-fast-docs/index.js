@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 'use strict';
 // go-fast-docs: read documents of many formats into one model of text
 // and tables, each block traced to its source, by running the gofast command

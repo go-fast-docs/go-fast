@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package notices holds THIRD-PARTY-NOTICES, which goes with every built
 // program, to the libraries that go.mod pins: a program holds data and
 // code of others, whose terms ask for their notice beside it.

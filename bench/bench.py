@@ -1,3 +1,6 @@
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Compare go-fast with other tools: every format, every tool, one way.
 
     python -I bench.py LISTS OUT [--runs 5] [--workers 1,24] [--only FORMAT,...] [--tools TOOL,...] [--texts] [--trial]

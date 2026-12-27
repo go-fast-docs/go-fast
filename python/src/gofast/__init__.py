@@ -1,3 +1,6 @@
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Read documents of many formats into one model of text and tables, each
 block traced to its source: PDF, Word, Excel, PowerPoint, OpenDocument, RTF,
 email, HTML, Markdown, EPUB, XML and more.

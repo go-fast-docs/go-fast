@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+#
 # Test npm/publish.sh with an npm that publishes nothing and lists a
 # package only after it was asked for it $LAG times since it took it.
 set -euo pipefail

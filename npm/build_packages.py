@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Build the go-fast-docs npm packages from the gofast archives of a release.
 
 The package go-fast-docs holds the JavaScript; one package per platform,

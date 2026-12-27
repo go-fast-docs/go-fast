@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Package docsite holds the sample files of the documentation site (the
 // folder site) and, in its test, the check that every example of the
 // site's pages gives what the page shows.

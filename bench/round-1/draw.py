@@ -1,3 +1,6 @@
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Draw the files of the comparison from Common Crawl (RULES.md).
 
     python -I draw.py find INDEXDIR            the rows of each format, from all parts of the index

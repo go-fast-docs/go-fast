@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Command gogofast is the worker of bench.py for go-fast: it reads every file
 // of a list in one process, WORKERS at a time, each with one worker of its
 // own, as pytools.py does with the Python tools. MODE is what is asked for:

@@ -1,3 +1,6 @@
+# Copyright 2025-2026 Andrew O'Shei
+# SPDX-License-Identifier: Apache-2.0
+
 """Words with one yardstick for every tool, in which go-fast has no vote and the other tools keep their own:
 what at least two engines other than go-fast give. It favours the others: each helps to set what it is judged by.
 

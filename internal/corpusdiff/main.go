@@ -1,3 +1,6 @@
+// Copyright 2025-2026 Andrew O'Shei
+// SPDX-License-Identifier: Apache-2.0
+
 // Command corpusdiff compares what two builds of gofast give for every
 // file of the public test corpus, before a release: the last release,
 // installed from the module proxy, and the code in this directory.
