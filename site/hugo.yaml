@@ -1,0 +1,64 @@
+# The documentation site: https://go-fast-docs.github.io/go-fast/
+# See README.md for how to build it.
+baseURL: https://go-fast-docs.github.io/go-fast/
+title: go-fast
+locale: en-GB
+enableRobotsTXT: true
+enableGitInfo: true
+disableKinds: [taxonomy, term, RSS]
+
+module:
+  imports:
+    - path: github.com/imfing/hextra
+
+outputs:
+  home: [html]
+  section: [html]
+  page: [html]
+
+markup:
+  goldmark:
+    renderer:
+      unsafe: false
+  highlight:
+    noClasses: false
+  tableOfContents:
+    startLevel: 2
+    endLevel: 3
+
+menu:
+  main:
+    - {name: Getting started, pageRef: /start, weight: 1}
+    - {name: Document model, pageRef: /model, weight: 2}
+    - {name: Search, weight: 3, params: {type: search}}
+    - {name: GitHub, weight: 4, url: "https://github.com/go-fast-docs/go-fast", params: {icon: github}}
+
+params:
+  description: Read documents of more than thirty kinds into one form, each block traced to its source.
+  images: [images/social.png]
+  navbar:
+    displayTitle: true
+    displayLogo: true
+    logo: {path: images/logo.svg, width: 28, height: 28}
+  theme:
+    default: system
+    displayToggle: true
+  page:
+    width: normal
+  footer:
+    enable: true
+    displayCopyright: false
+    displayPoweredBy: false
+  editURL:
+    enable: true
+    base: https://github.com/go-fast-docs/go-fast/edit/main/site/content
+  displayUpdatedDate: true
+  search:
+    enable: true
+    type: flexsearch
+    flexsearch:
+      index: content
+  highlight:
+    copy:
+      enable: true
+      display: hover

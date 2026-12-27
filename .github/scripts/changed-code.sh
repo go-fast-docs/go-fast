@@ -21,7 +21,7 @@ if ! files=$(git diff --name-only "$base" "$head" 2>/dev/null) || [ -z "$files" 
 fi
 while IFS= read -r f; do
 	case $f in
-	*.md | LICENSE | NOTICE) ;;
+	*.md | LICENSE | NOTICE | site/*) ;; # site.yml checks and builds the site
 	*)
 		echo true
 		exit 0

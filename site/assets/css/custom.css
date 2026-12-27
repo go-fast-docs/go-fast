@@ -1,0 +1,70 @@
+/* The colours of go-fast (brand/README.md of go-fast-docs/.github): Bone
+   and Ink. Signal, the orange, is the colour of the disc alone. */
+:root {
+  --bone: #f4f1ea;
+  --ink: #0e0d0b;
+  --hx-color-white: var(--bone);
+  --hx-color-dark: var(--ink);
+  /* The greys, warm as the two are; 400 and 500 are Smoke on Ink and on Bone. */
+  --hx-color-gray-50: #ebe7de;
+  --hx-color-gray-100: #e9e5dc;
+  --hx-color-gray-200: #d9d4c8;
+  --hx-color-gray-300: #c6c0b2;
+  --hx-color-gray-400: #a39f97;
+  --hx-color-gray-500: #6b6862;
+  --hx-color-gray-600: #57544e;
+  --hx-color-gray-700: #45423d;
+  --hx-color-gray-800: #2b2925;
+  --hx-color-gray-900: #171613;
+  --hx-color-slate-50: #ebe7de;
+  --hx-color-slate-100: #e9e5dc;
+  --hx-color-slate-200: #d9d4c8;
+  --hx-color-slate-300: #c6c0b2;
+  --hx-color-slate-400: #a39f97;
+  --hx-color-slate-500: #6b6862;
+  --hx-color-slate-600: #57544e;
+  --hx-color-slate-700: #45423d;
+  --hx-color-slate-800: #2b2925;
+  --hx-color-slate-900: #171613;
+  --hx-color-neutral-50: #ebe7de;
+  --hx-color-neutral-100: #e9e5dc;
+  --hx-color-neutral-200: #d9d4c8;
+  --hx-color-neutral-300: #c6c0b2;
+  --hx-color-neutral-400: #a39f97;
+  --hx-color-neutral-500: #6b6862;
+  --hx-color-neutral-600: #57544e;
+  --hx-color-neutral-700: #45423d;
+  --hx-color-neutral-800: #2b2925;
+  --hx-color-neutral-900: #171613;
+  --primary-hue: 40deg;
+  --primary-saturation: 12%;
+  --primary-lightness: 18%;
+}
+.dark {
+  --primary-lightness: 78%;
+}
+/* The shades that the theme writes as #fff and #111 at the foot of the sidebars. */
+.hextra-sidebar-container [class*="shadow-"], .hextra-toc [class*="shadow-"] { box-shadow: none; }
+/* A button is Ink on Bone, and Bone on Ink in the dark. */
+main h1 ~ a { background: var(--ink); color: var(--bone); }
+main h1 ~ a:hover { background: #33302b; }
+.dark main h1 ~ a { background: var(--bone); color: var(--ink); }
+.dark main h1 ~ a:hover { background: #dcd7cb; }
+
+/* The home page: room between the banner, the title, the text, the button and the cards. */
+main img.banner { width: min(26rem, 100%); height: auto; margin: 0 0 1rem -1rem; }
+main h1 ~ p { margin-top: 1.25rem; }
+main h1 ~ a { margin-top: 1.5rem; }
+main h1 ~ .hextra-code-block, .hextra-feature-grid { margin-top: 2.5rem; }
+main h1 ~ .hextra-code-block { max-width: 100%; }
+
+/* An option such as -format stays on one line. */
+.content :not(pre) > code { white-space: nowrap; }
+
+/* What a program prints is read, not copied: long lines are wrapped. */
+.content pre code.language-json,
+.content pre code.language-markdown,
+.content pre code.language-text,
+.content pre code.language-html { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.content th { text-align: start; }

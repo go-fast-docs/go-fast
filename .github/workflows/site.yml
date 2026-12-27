@@ -1,0 +1,68 @@
+name: Site
+
+# The documentation site (site/README.md): its examples are run and its
+# pages built where a change touches it, and a merge to main publishes it.
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'internal/docsite/**', '.github/workflows/site.yml']
+  pull_request:
+    paths: ['site/**', 'internal/docsite/**', '.github/workflows/site.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Newer versions refuse a field that the theme reads (Hextra v0.13.0).
+  HUGO_VERSION: 0.172.4
+  HUGO_SHA256: e7a5c3373338eea0dad89f13a612ea2885cf60b25d72f33ce772f4a6f9a82a14
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the date of each page is that of its last commit
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: The examples, the fields and the links
+        env:
+          DOCSITE_REQUIRE: '1'
+        run: go test ./internal/docsite
+      - name: Hugo
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/hugo.tar.gz" "https://github.com/gohugoio/hugo/releases/download/v$HUGO_VERSION/hugo_${HUGO_VERSION}_linux-amd64.tar.gz"
+          echo "$HUGO_SHA256  $RUNNER_TEMP/hugo.tar.gz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/hugo" && tar -xzf "$RUNNER_TEMP/hugo.tar.gz" -C "$RUNNER_TEMP/hugo" hugo
+      - name: Build
+        run: |
+          go run ./internal/docsite/samples site/static/samples
+          cd site && "$RUNNER_TEMP/hugo/hugo" --gc --minify --panicOnWarning
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
+        with:
+          path: site/public
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

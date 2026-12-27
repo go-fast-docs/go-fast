@@ -31,3 +31,9 @@ __pycache__/
 *.egg-info/
 /npm/test/node_modules/
 /npm-packages/
+
+# Documentation site
+/site/public/
+/site/resources/
+/site/static/samples/
+.hugo_build.lock

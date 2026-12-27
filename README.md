@@ -98,6 +98,8 @@ Over 8,900 files from Common Crawl that nobody had opened before, 26 other tools
 
 ## Documentation
 
+**[go-fast-docs.github.io/go-fast](https://go-fast-docs.github.io/go-fast/)** has the guide for users: getting started with the command, Python, Node.js and Go, and the document model with an example of each field. In this repository:
+
 - [Install](https://github.com/go-fast-docs/go-fast/blob/main/docs/install.md)
 - [What is read, and by which library](https://github.com/go-fast-docs/go-fast/blob/main/docs/formats.md)
 - [Archives](https://github.com/go-fast-docs/go-fast/blob/main/docs/archives.md): what becomes of members, names and damage
