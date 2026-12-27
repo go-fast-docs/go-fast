@@ -30,7 +30,7 @@ pandoc report.html -o report.docx
 - **PDF, Office 97 to 2003, mail, Visio and archives** are read by go-fast alone.
 - **Nothing is dropped in silence.** Comments, hidden text and text boxes are in the JSON, and what cannot be read has a [warning](../../reference/warnings/).
 - **Many files** are read in one run, on all processors.
-- **The licence.** go-fast is MIT, and pandoc is under the GPL. That matters if you put the tool into a product.
+- **The licence.** go-fast is under the Apache License 2.0, and pandoc is under the GPL. That matters if you put the tool into a product.
 
 ## What to keep pandoc for
 

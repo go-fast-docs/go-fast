@@ -58,7 +58,7 @@ def platform_package(dist: Path, archive_version: str, version: str, goos: str, 
     binary = d / "bin" / exe
     binary.write_bytes(_wheels.binary_of(dist, archive_version, goos, goarch))
     binary.chmod(0o755)
-    for f in ("LICENSE", "NOTICE"):
+    for f in ("LICENSE", "NOTICE", "THIRD-PARTY-NOTICES"):
         shutil.copyfile(ROOT / f, d / f)
     where = {"linux": "Linux", "darwin": "macOS", "win32": "Windows"}[os_]
     (d / "README.md").write_text(
@@ -75,7 +75,7 @@ def platform_package(dist: Path, archive_version: str, version: str, goos: str, 
         "author": main["author"],
         "os": [os_],
         "cpu": [cpu],
-        "files": [f"bin/{exe}", "LICENSE", "NOTICE"],
+        "files": [f"bin/{exe}", "LICENSE", "NOTICE", "THIRD-PARTY-NOTICES"],
         "preferUnplugged": True,
     })
     return name, d

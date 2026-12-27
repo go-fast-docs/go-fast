@@ -39,6 +39,7 @@ archives:
     files: &archive_files
       - LICENSE
       - NOTICE
+      - THIRD-PARTY-NOTICES
       - README.md
       - CHANGELOG.md
   - id: gofast
@@ -89,7 +90,7 @@ homebrew_casks:
 
 # Linux packages, attached to the release: apt install ./gofast_<v>_amd64.deb,
 # dnf install ./gofast-<v>-1.x86_64.rpm. The binary goes to /usr/bin; the
-# licence, notice and readme to /usr/share/doc/gofast.
+# licence, notices and readme to /usr/share/doc/gofast.
 nfpms:
   - id: linux
     ids: [gofast]
@@ -100,7 +101,7 @@ nfpms:
     homepage: https://github.com/go-fast-docs/go-fast
     maintainer: "Andrew O’Shei"
     description: Extract text and tables from PDF, Office, OpenDocument, email, HTML, XML and more, each block traced to its source
-    license: MIT
+    license: Apache-2.0
     section: utils
     bindir: /usr/bin
     contents:
@@ -108,6 +109,8 @@ nfpms:
         dst: /usr/share/doc/gofast/LICENSE
       - src: NOTICE
         dst: /usr/share/doc/gofast/NOTICE
+      - src: THIRD-PARTY-NOTICES
+        dst: /usr/share/doc/gofast/THIRD-PARTY-NOTICES
       - src: README.md
         dst: /usr/share/doc/gofast/README.md
 
@@ -120,7 +123,7 @@ scoops:
     directory: bucket
     homepage: https://github.com/go-fast-docs/go-fast
     description: Extract text and tables from PDF, Office, OpenDocument, email, HTML, XML and more, each block traced to its source
-    license: MIT
+    license: Apache-2.0
     repository:
       owner: AOShei
       name: scoop-bucket

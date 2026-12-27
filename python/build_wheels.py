@@ -85,6 +85,7 @@ def metadata(version: str) -> str:
         f"License-Expression: {p['license']}",
         "License-File: LICENSE",
         "License-File: NOTICE",
+        "License-File: THIRD-PARTY-NOTICES",
         f"Keywords: {','.join(p['keywords'])}",
         *(f"Classifier: {c}" for c in p["classifiers"]),
         *(f"Project-URL: {k}, {v}" for k, v in p["urls"].items()),
@@ -118,6 +119,7 @@ def build(version: str, goos: str, goarch: str, binary: bytes, out: Path) -> Pat
         (f"{info}/entry_points.txt", b"[console_scripts]\ngofast = gofast.__main__:main\n", 0o644),
         (f"{info}/licenses/LICENSE", (ROOT / "LICENSE").read_bytes(), 0o644),
         (f"{info}/licenses/NOTICE", (ROOT / "NOTICE").read_bytes(), 0o644),
+        (f"{info}/licenses/THIRD-PARTY-NOTICES", (ROOT / "THIRD-PARTY-NOTICES").read_bytes(), 0o644),
     ]
     record = "".join(record_line(n, d) + "\n" for n, d, _ in files) + f"{info}/RECORD,,\n"
     files.append((f"{info}/RECORD", record.encode(), 0o644))
