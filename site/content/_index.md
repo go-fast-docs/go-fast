@@ -1,7 +1,7 @@
 ---
 title: go-fast
 layout: hextra-home
-description: Turn PDF, Office, email, web and XML files, old formats included, into Markdown, HTML, JSON or text. One program, MIT licence.
+description: Turn PDF, Office, email, web and XML files, old formats included, into Markdown, HTML, JSON or text. One program, open source under the Apache License 2.0.
 ---
 
 {{< banner >}}
@@ -72,7 +72,7 @@ The [format pages](formats/) say what is read of each, what is not, and what can
 ## Ready for production {#production}
 
 {{< hextra/feature-grid cols="2" >}}
-{{< hextra/feature-card title="No copyleft" subtitle="The command, the packages and all nine libraries are under the MIT licence. They need nothing but the Go standard library and each other, so you can build go-fast into a commercial product." >}}
+{{< hextra/feature-card title="No copyleft" subtitle="The command, the packages and all nine libraries are under the Apache License 2.0, with a grant of patent rights. They need nothing but the Go standard library and each other, so you can build go-fast into a commercial product." >}}
 {{< hextra/feature-card title="Built for the cloud" link="guides/batches/" subtitle="One program of about 20 MB, with no service to run and nothing to install beside it. It fits a small container or a serverless function, on Linux, macOS and Windows, x86-64 and arm64." >}}
 {{< hextra/feature-card title="Fast on large batches" link="https://github.com/go-fast-docs/go-fast/blob/main/docs/comparison.md" subtitle="Files are read in parallel on every processor. In our comparison with 26 other tools, 1,000 PDFs took 0.55 seconds on a 12-core desktop, and go-fast was the fastest or level on 13 of 15 formats." >}}
 {{< hextra/feature-card title="One bad file never stops the rest" link="reference/warnings/" subtitle="A damaged file gives what can be read, with warnings that say what is missing. One that cannot be read is reported by name, and the next is read." >}}

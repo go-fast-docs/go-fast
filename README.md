@@ -110,4 +110,4 @@ Over 8,900 files from Common Crawl that nobody had opened before, 26 other tools
 
 ## Licence
 
-MIT, see [LICENSE](https://github.com/go-fast-docs/go-fast/blob/main/LICENSE).
+Apache License 2.0, see [LICENSE](https://github.com/go-fast-docs/go-fast/blob/main/LICENSE), with the credits to keep in [NOTICE](https://github.com/go-fast-docs/go-fast/blob/main/NOTICE). Releases up to v0.18.0 were published under the MIT License and stay under it. The licence does not cover the go-fast name and logo: [TRADEMARKS.md](https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md) says what they may be used for. If your app or company uses go-fast, you are welcome to show it: [the badge and the logo](https://github.com/go-fast-docs/go-fast/tree/main/brand) are ready to copy.

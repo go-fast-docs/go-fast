@@ -13,7 +13,7 @@ dynamic = ["version"]
 description = "Extract text and tables from PDF, Office, OpenDocument, email, HTML, XML and more, each block traced to its source"
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT"
+license = "Apache-2.0"
 authors = [{ name = "Andrew O'Shei" }]
 keywords = ["pdf", "docx", "xlsx", "pptx", "document", "extraction", "rag", "markdown"]
 classifiers = [

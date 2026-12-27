@@ -1,5 +1,13 @@
 go-fast
-Copyright (c) 2025 Andrew O'Shei. MIT License (see LICENSE).
+Copyright 2025-2026 Andrew O'Shei
+
+This product includes go-fast, created by Andrew O'Shei
+(https://github.com/go-fast-docs/go-fast).
+
+Licensed under the Apache License, Version 2.0 (see LICENSE). The licence
+does not cover the go-fast name and logo; what they may be used for is in
+https://github.com/go-fast-docs/go-fast/blob/main/TRADEMARKS.md
 
 This module contains no code taken from elsewhere. It requires the go-fast
-libraries, each under its own licence and NOTICE.
+libraries, each with its own NOTICE. What a built program holds of them and
+of Go, and the notices that go with it, is in THIRD-PARTY-NOTICES.
