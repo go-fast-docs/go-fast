@@ -35,9 +35,11 @@ menu:
 
 params:
   description: Read documents of more than thirty kinds into one form, each block traced to its source.
+  images: [images/social.png]
   navbar:
     displayTitle: true
-    displayLogo: false
+    displayLogo: true
+    logo: {path: images/logo.svg, width: 28, height: 28}
   theme:
     default: system
     displayToggle: true

@@ -4,6 +4,8 @@ layout: hextra-home
 description: Read documents of more than thirty kinds into one form, each block traced to its source.
 ---
 
+{{< banner >}}
+
 {{< hextra/hero-headline >}}
 Every document in one form
 {{< /hextra/hero-headline >}}

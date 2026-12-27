@@ -39,7 +39,7 @@ grep -A 1 '!\[' report.md
 ```
 
 ```markdown {output=true filename="Output"}
-![Bar chart: visitors in 2023, 2024 and 2025](report.images/2a6e9955e3b3e760e62f30a95a1336ee.png)
+![Bar chart: visitors in 2023, 2024 and 2025](report.images/f2fe2586216c6246162e585fab035bc4.png)
 ```
 
 The name of a saved picture is made from its bytes. A logo that is on every page is saved once.

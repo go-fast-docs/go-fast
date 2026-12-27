@@ -4,10 +4,10 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"fmt"
-	"image"
-	"image/color"
-	"image/png"
+	"hash/adler32"
+	"hash/crc32"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,12 +44,14 @@ func WriteSamples(dir string) error {
 // A member is one file of a zip package.
 type member struct{ name, data string }
 
-// pack makes a zip of the members, in order, with no times in it.
+// pack makes a zip of the members, in order, with no times in it. They are
+// stored, not compressed: what the compressor gives differs from one version
+// of Go to the next, and the pages show sizes and places.
 func pack(members ...member) []byte {
 	var b bytes.Buffer
 	z := zip.NewWriter(&b)
 	for _, m := range members {
-		w, err := z.Create(m.name)
+		w, err := z.CreateHeader(&zip.FileHeader{Name: m.name, Method: zip.Store})
 		if err == nil {
 			_, err = w.Write([]byte(m.data))
 		}
@@ -89,21 +91,40 @@ func contentTypes(overrides ...string) string {
 	return b.String() + `</Types>`
 }
 
-// chart is a small picture: three bars.
+// chart is a small picture: three bars, as a PNG of one bit a pixel. It is
+// written here and not by image/png, whose output differs from one version
+// of Go to the next: the pages show the hash of its bytes.
 func chart() []byte {
-	m := image.NewPaletted(image.Rect(0, 0, 120, 80), color.Palette{color.White, color.RGBA{0x1d, 0x4e, 0x89, 0xff}})
+	const width, height = 120, 80
+	const stride = 1 + width/8 // the filter of the row, then its pixels
+	rows := make([]byte, stride*height)
 	for i, h := range []int{38, 52, 70} {
-		for y := 80 - h; y < 80; y++ {
+		for y := height - h; y < height; y++ {
 			for x := 10 + 38*i; x < 34+38*i; x++ {
-				m.SetColorIndex(x, y, 1)
+				rows[y*stride+1+x/8] |= 0x80 >> (x % 8)
 			}
 		}
 	}
-	var b bytes.Buffer
-	if err := png.Encode(&b, m); err != nil {
-		panic(err)
+
+	b := []byte("\x89PNG\r\n\x1a\n")
+	chunk := func(kind string, data []byte) {
+		b = binary.BigEndian.AppendUint32(b, uint32(len(data)))
+		start := len(b)
+		b = append(append(b, kind...), data...)
+		b = binary.BigEndian.AppendUint32(b, crc32.ChecksumIEEE(b[start:]))
 	}
-	return b.Bytes()
+	size := binary.BigEndian.AppendUint32(nil, width)
+	size = binary.BigEndian.AppendUint32(size, height)
+	chunk("IHDR", append(size, 1, 3, 0, 0, 0)) // one bit, from a palette
+	chunk("PLTE", []byte{0xff, 0xff, 0xff, 0x1d, 0x4e, 0x89})
+	// A zlib stream of one block, the last, that is stored.
+	data := []byte{0x78, 0x01, 1}
+	data = binary.LittleEndian.AppendUint16(data, uint16(len(rows)))
+	data = binary.LittleEndian.AppendUint16(data, ^uint16(len(rows)))
+	data = append(data, rows...)
+	chunk("IDAT", binary.BigEndian.AppendUint32(data, adler32.Checksum(rows)))
+	chunk("IEND", nil)
+	return b
 }
 
 func reportDocx() []byte {

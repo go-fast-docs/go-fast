@@ -9,4 +9,6 @@ cd site && hugo server                                   # the site at http://lo
 
 **The examples are tests.** `go test ./internal/docsite` runs each block of code marked `{run=true}`, in a folder with the sample files, and compares what it prints with the block marked `{output=true filename="Output"}` after it. A block of JSON named after a value (`{filename="report.docx: parts[0].blocks[2]"}`) is compared with that value. The same test fails where a field of the document model has no description. After a change of what gofast gives, `go test ./internal/docsite -update` writes the outputs anew: read the difference before you commit it.
 
+The logo, the banner and the colours are those of [`brand` in go-fast-docs/.github](https://github.com/go-fast-docs/.github/tree/main/brand); the orange is the colour of the disc alone.
+
 A merge to `main` that changes the site publishes it (`.github/workflows/site.yml`).
