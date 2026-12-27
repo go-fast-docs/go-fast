@@ -1,35 +1,39 @@
-# The go-fast name and logo
+# Trademark policy
 
-go-fast is open source under the [Apache License 2.0](LICENSE). The licence is for the code. It does not cover the name and the logo (section 6), and this page says what you may do with them. Its purpose is that something called go-fast is go-fast, and that forks are welcome under a name of their own.
+go-fast is licensed under the [Apache License 2.0](LICENSE). The licence does not grant permission to use the go-fast name or logo (section 6). This policy explains how they may be used.
 
-**The marks** are the names go-fast, gofast and go-fast-docs, the names of the libraries (go-fast-core, go-fast-pdf and the others), and the saucer logo with its banners and icons. They are used as trademarks by Andrew O'Shei, who created go-fast.
+## What this policy covers
 
-## You may, without asking
+- The names go-fast, gofast and go-fast-docs, and the names of the libraries, such as go-fast-core and go-fast-pdf.
+- The go-fast logo, including the icon, the banners and the badge.
 
-- **Show that your app, website or company uses go-fast**, with the name and the logo: "built with go-fast", "uses go-fast-pdf", "works with go-fast". Commercial products too. [`brand`](brand) has the official files, with a badge to copy.
-- **Say where a fork comes from:** "a fork of go-fast".
-- **Write about it:** articles, talks, courses, comparisons and reviews may use the name and show the logo to mean this project.
-- **Link to it** with the logo.
-- **Package it:** distribute go-fast under its name in a package manager, an operating system or a container image, built from an official release. Changes needed only to build or install it are fine.
-- **Fork the repository** on GitHub to work on it or to send a change. The copy may keep its name for that.
-- **Keep the names in code:** import paths, package names, commands and file names in a fork need not be changed where that would break programs that use it.
+These are trademarks of Andrew O'Shei.
 
-## Please ask first
+## Permitted without asking
 
-- To use the name or the logo in the name of a product, company, service, domain, account or package.
-- To sell goods with the logo on them, such as shirts or stickers.
+- Using the name and logo to show that your app, website or company uses go-fast, including in commercial products. Official logo files are available in [`brand`](brand).
+- Using the name and logo to refer to go-fast in articles, talks, courses, comparisons and reviews.
+- Using the logo as a link to go-fast.
+- Stating that your project is a fork of go-fast or is compatible with it.
+- Distributing unmodified releases of go-fast under its name, for example in a package manager, an operating system or a container image. Changes that are only needed to build or install it are permitted.
+- Keeping the name on a GitHub fork that is used to contribute to go-fast.
+- Keeping import paths, package names, command names and file names in the code of a fork.
 
-## You may not
+## Permission required
 
-- **Publish a fork or a changed version as go-fast**, or under a name or logo that can be mistaken for it. Give it its own, and say that it is a fork of go-fast.
-- **Use the name or the logo as an endorsement.** Using go-fast does not mean that go-fast or its author made, approves, recommends or sponsors your product or company, and nothing may suggest that it does.
-- **Change the logo:** its colours, its shape, its proportions, or as a part of another logo. Use the official files as they are, in any size.
-- **Remove the credits** in [NOTICE](NOTICE) from what you distribute. This is a condition of the licence, and not only of this page.
+- Using the name or logo in the name of a product, company, service, domain, account or package.
+- Selling merchandise with the logo.
 
-## The logo files
+## Not permitted
 
-The files of the logo (in this repository `brand` and `site/static`, and in [go-fast-docs/.github](https://github.com/go-fast-docs/.github) `brand` and `profile`) are not under the Apache License. Copyright 2025-2026 Andrew O'Shei, all rights reserved, except for the uses above.
+- Using the name or logo to imply endorsement, sponsorship or approval by go-fast or its author.
+- Modifying the logo, including its colours, shape and proportions, or combining it with another logo. The logo may be resized.
+- Distributing a fork or a modified version under the go-fast name or logo, or under a name or logo that is confusingly similar.
 
-## Questions
+## Logo files
 
-[Open an issue](https://github.com/go-fast-docs/go-fast/issues), also if you see a copy that passes itself off as go-fast. If a use is not listed here, ask: the answer is often yes.
+The logo files are not licensed under the Apache License. They are located in `brand` and `site/static` in this repository, and in `brand` and `profile` in [go-fast-docs/.github](https://github.com/go-fast-docs/.github). Copyright 2025-2026 Andrew O'Shei. All rights reserved, except for the uses permitted by this policy.
+
+## Contact
+
+To request permission, ask a question or report misuse, please [open an issue](https://github.com/go-fast-docs/go-fast/issues).
