@@ -1,1 +1,0 @@
-- **There is a documentation site**, <https://go-fast-docs.github.io/go-fast/>: getting started with the command, Python, Node.js and Go, and the document model with every field and examples. Its source is in `site`, and a test runs each example and compares what it gives with what the page shows.

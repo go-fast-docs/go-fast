@@ -15,7 +15,7 @@ go-fast reads a document and gives its content in a form that is the same for ev
 {{< card link="go/" title="Go" subtitle="The libraries themselves, inside your program." >}}
 {{< /cards >}}
 
-[Install](install/) comes first. It takes one line on most systems. If you use pypdf, python-docx, markitdown or pandoc now, the [migration guide](../moving/) shows the same work in both.
+[Install](install/) comes first. It takes one line on most systems. If you use pypdf, python-docx, markitdown or pandoc now, use our [migration guide](../moving/) to get started.
 
 ## Which format to ask for
 
