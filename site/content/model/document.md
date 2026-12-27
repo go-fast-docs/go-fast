@@ -19,7 +19,7 @@ description: The fields of a document, its source, metadata, outline, parts and 
 ## Source
 
 ```json {filename="message.eml: source"}
-{"format": "eml", "name": "message.eml", "mime": "message/rfc822", "size": 8817}
+{"format": "eml", "name": "message.eml", "mime": "message/rfc822", "size": 8935}
 ```
 
 | Field | Type | Meaning |
@@ -109,8 +109,8 @@ A document inside another is read too: an attachment, a workbook in a Word docum
   "format": "xlsx",
   "name": "visitors.xlsx",
   "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "size": 6005,
-  "origin": {"part": 1, "loc": {"offset": 585, "length": 8220}}
+  "size": 6093,
+  "origin": {"part": 1, "loc": {"offset": 585, "length": 8338}}
 }
 ```
 

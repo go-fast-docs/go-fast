@@ -1,0 +1,3 @@
+- **The documentation site has a page for each kind of format**, with what is read, what is not, and what can come out wrong; and pages for those who come from pypdf, pdfplumber, python-docx, openpyxl, markitdown and pandoc.
+  - `TestFileTypes` holds the format pages to the extensions that the program knows, as it does the home page.
+  - The sample workbook has the two fills that every workbook has: openpyxl refused it.

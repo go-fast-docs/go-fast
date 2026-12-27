@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	gofast "github.com/go-fast-docs/go-fast"
@@ -32,6 +33,26 @@ func TestFileTypes(t *testing.T) {
 	for _, m := range regexp.MustCompile(`"(\.[a-z]+)": *(?:\{Lib|true)`).FindAllSubmatch(code, -1) {
 		known[string(m[1])] = true
 	}
+	// The pages of the formats name the same ones.
+	formats, err := filepath.Glob(filepath.Join(root, "site", "content", "formats", "*.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inFormats := map[string]bool{}
+	for _, path := range formats {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for line := range strings.Lines(string(b)) {
+			if strings.HasPrefix(line, "**Files:**") {
+				for _, m := range regexp.MustCompile("`(\\.[a-z]+)`").FindAllStringSubmatch(line, -1) {
+					inFormats[m[1]] = true
+				}
+			}
+		}
+	}
+	same(t, "extension", inFormats, known)
 	if len(shown) < 80 || len(known) < 80 {
 		t.Fatalf("%d extensions on the page and %d in detect.go: the tables were not found", len(shown), len(known))
 	}

@@ -50,7 +50,7 @@ A warning says what happened, and not what you should do.
 | `limit.exceeded` | A limit was reached, and the document is cut there. |
 | `child.encrypted`, `child.failed`, `child.unsupported` | An embedded document was not read. |
 
-[The list of all shared codes](https://github.com/go-fast-docs/go-fast-core/blob/main/docs/warnings.md) is in go-fast-core.
+[Warnings](../../reference/warnings/) in the reference has every code, and what you can do about it.
 
 ## Find the scanned pages
 
