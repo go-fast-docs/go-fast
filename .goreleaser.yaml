@@ -129,3 +129,26 @@ scoops:
       name: scoop-bucket
       branch: main
       token: "{{ .Env.SCOOP_BUCKET_TOKEN }}"
+
+# winget install go-fast-docs.gofast, on Windows. GoReleaser writes the
+# manifests to dist/winget and sends them nowhere: the job winget of the
+# release workflow does, so that nothing there can stop the release.
+winget:
+  - name: gofast
+    ids: [gofast]
+    package_identifier: go-fast-docs.gofast
+    publisher: go-fast-docs
+    publisher_url: https://github.com/go-fast-docs
+    publisher_support_url: https://github.com/go-fast-docs/go-fast/issues
+    author: "Andrew O'Shei"
+    homepage: https://go-fast-docs.github.io/go-fast/
+    short_description: Extract text and tables from PDF, Office, OpenDocument, email, HTML, XML and more, each block traced to its source
+    license: Apache-2.0
+    license_url: https://github.com/go-fast-docs/go-fast/blob/main/LICENSE
+    copyright: "Copyright 2025-2026 Andrew O'Shei"
+    release_notes_url: "https://github.com/go-fast-docs/go-fast/releases/tag/{{ .Tag }}"
+    tags: [cli, docx, extraction, html, markdown, pdf, pptx, xlsx]
+    skip_upload: true
+    repository:
+      owner: AOShei
+      name: winget-pkgs
