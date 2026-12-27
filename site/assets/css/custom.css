@@ -59,8 +59,12 @@
 
 /* The home page. */
 .home img.banner { width: min(26rem, 100%); height: auto; margin: 0 0 1rem -1rem; }
-.home > h1 ~ p { max-width: 52rem; }
+/* One column: text, code, table and cards are all as wide as it is. */
+.home { max-width: 64rem; margin-inline: auto; }
+.home > * { max-width: 100%; }
+.home > :is(p, h1, .hextra-code-block, .hextra-feature-grid) { width: 100%; }
 .home > h1 + p { margin-top: 1.25rem; }
+.home > h1 + p a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 .home > .hextra-code-block { margin-top: 2.25rem; max-width: 100%; }
 .home > h2 { width: 100%; margin-top: 4rem; }
 .home .hextra-feature-grid { margin-top: 1.5rem; }

@@ -1,3 +1,3 @@
 - **The line at the end of a run says "1 document"**, where it said "1 documents". The Python and Node packages read that line, and take both. A package older than this one, pointed at a newer command with `GOFAST_BINARY`, does not know the new form: a run with one document read and one not is then reported as ended too early. The packages carry their own command, so this needs the variable.
-- **The home page of the documentation site says what go-fast is for**: knowledge bases, documents for the web, archives of old files, mail, tables and XML, and what makes it fit for production. It lists every file type.
+- **The home page of the documentation site says in its first lines what go-fast is for**, lists every supported file type, leads to the migration guide, and says what makes it fit for production.
   - New `TestFileTypes`: the list has every extension that the program knows, and no other.
